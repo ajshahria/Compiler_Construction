@@ -145,6 +145,27 @@ The C and Java compilers implement every optional feature of section 14. The C++
 
 The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), and, in the C and Java compilers, a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
 
+### 3.5 The minimal C++ compiler: what was removed
+
+After the rest of the project was finished, the C++ compiler was cut down to a minimal version, to keep it small and easy to explain (about 1,750 lines of source were removed). It still meets every required check of sections 4 and 5. The C and Java compilers keep every feature.
+
+**Removed** from the C++ compiler:
+
+- functions, parameters, calls and recursion; `return` is now only allowed in `main`;
+- arrays;
+- `switch-case` and `do-while` (`for`, `break` and `continue` remain);
+- the ternary `?:`, `++` / `--`, and `+= -= *= /=` (write `i = i + 1` instead);
+- the types `double`, `long`, `long long`, `short` and `const`, and several variables in one declaration (`int a, b;`);
+- the bonus phases `--asm` (x86 assembly), `--run` (the TAC interpreter) and `--dot` (Graphviz); `--opt` remains.
+
+**Consequences:**
+
+- The C++ compiler no longer meets the section 14 bonuses for arrays, functions, `do-while`, `switch-case` and Graphviz AST visualization; the C and Java compilers still do.
+- Many ordinary C++ programs (with `i++`, `int a, b;` or `double`) are rejected until they are rewritten. Each removed operator gives one clear error, for example `'++' is not supported in this language`.
+- C++ programs can no longer be run: the website shows no Output tab or input box for C++, and the TAC can no longer be checked by executing it.
+- The C++ test suite went from 51 to 46 tests: 6 tests of removed features were deleted, 12 were rewritten (their TAC is unchanged) and one test of the new error message was added. The tests now compare the TAC only.
+- Because every feature ran through every phase, the change touched the lexer, parser, AST, symbol table, semantic analyzer, TAC generator and optimizer, as well as the website, the READMEs and this report.
+
 ## 4. Compiler Architecture
 
 ### 4.1 Pipeline
