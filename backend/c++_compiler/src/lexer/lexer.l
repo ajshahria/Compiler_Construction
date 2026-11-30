@@ -77,19 +77,11 @@ LETTER  [A-Za-z_]
 "true"      { TOK(KW_TRUE); }
 "false"     { TOK(KW_FALSE); }
 "for"       { TOK(KW_FOR); }
-"do"        { TOK(KW_DO); }
-"switch"    { TOK(KW_SWITCH); }
-"case"      { TOK(KW_CASE); }
-"default"   { TOK(KW_DEFAULT); }
 "break"     { TOK(KW_BREAK); }
 "continue"  { TOK(KW_CONTINUE); }
 "return"    { TOK(KW_RETURN); }
 "main"      { TOK(KW_MAIN); }
 "void"      { TOK(KW_VOID); }
-"const"     { TOK(KW_CONST); }
-"double"    { TOK(KW_DOUBLE); }
-"long"      { TOK(KW_LONG); }
-"short"     { TOK(KW_SHORT); }
 "cin"       { TOK(KW_CIN); }
 "std::cin"  { TOK(KW_CIN); }
 "cout"      { TOK(KW_COUT); }
@@ -137,12 +129,6 @@ LETTER  [A-Za-z_]
 
 "<<"    { TOK(SHL); }
 ">>"    { TOK(SHR); }
-"++"    { TOK(INC); }
-"--"    { TOK(DEC); }
-"+="    { TOK(ADDEQ); }
-"-="    { TOK(SUBEQ); }
-"*="    { TOK(MULEQ); }
-"/="    { TOK(DIVEQ); }
 "<="    { TOK(LE); }
 ">="    { TOK(GE); }
 "=="    { TOK(EQ); }
@@ -150,7 +136,13 @@ LETTER  [A-Za-z_]
 "&&"    { TOK(AND); }
 "||"    { TOK(OR); }
 
-[+\-*/%<>=!(){};:,?\[\]]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
+[+\-*/%<>=!(){};]  { return tok(yytext[0], yytext); }
+
+"++"|"--"|"+="|"-="|"*="|"/="|[\[\]?:,]  {
+    /* C++ operators this minimal language leaves out (arrays, ?:, ++, +=, int a, b;) */
+    g_lastLexErrorLine = yylineno;
+    reportError(PH_LEXICAL, yylineno, std::string("'") + yytext + "' is not supported in this language");
+}
 
 "//".*              { /* single-line comment: discarded */ }
 "/*"                { commentStart = yylineno; BEGIN(BLOCKCOMMENT); }

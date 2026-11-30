@@ -60,6 +60,3 @@ L2:
     t11 = t8 && t10
     ok = t11 || false
     print ok
-=== Program Output ===
-23
-true

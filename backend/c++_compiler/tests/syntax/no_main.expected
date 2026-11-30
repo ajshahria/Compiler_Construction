@@ -8,5 +8,3 @@ Header              Line  Category      Role in this compiler
 === Optimized TAC ===
     x = 1
     out 1
-=== Program Output ===
-1

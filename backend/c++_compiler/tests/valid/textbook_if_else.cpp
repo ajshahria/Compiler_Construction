@@ -1,4 +1,3 @@
-// stdin: -5
 #include <iostream>
 int main() {
     int number;

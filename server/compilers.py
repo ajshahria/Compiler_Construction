@@ -60,19 +60,9 @@ COMPILERS: dict[str, Compiler] = {
         exe=find_exe(BACKEND / "c++_compiler", "compiler.exe", "compiler.exe"),
         extension=".cpp",
         monaco="cpp",
-        phases=[
-            HEADERS,
-            TOKENS,
-            AST,
-            SYMTAB,
-            TAC,
-            OPT,
-            ASM,
-            RUN,
-        ],
+        phases=[HEADERS, TOKENS, AST, SYMTAB, TAC, OPT],   # no --asm / --run: kept minimal
         allowed_options=["--strict"],
         default_example="examples/headers_demo.cpp",
-        reads_input=True,
     ),
     "java": Compiler(
         id="java",

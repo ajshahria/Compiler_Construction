@@ -1,11 +1,7 @@
 // tac.cpp - walks the (already type-checked) AST and emits Three Address Code.
 // Expressions return an Operand; each operator creates a fresh temporary t1, t2, ...
 // Control flow uses labels L1, L2, ... with ifFalse/goto.
-// break/continue/return/switch are translated into plain gotos to labels.
-// Bonus: a[i] reads and writes go through Load / Store with an element index; a function is
-// a 'func f: ... endfunc' block with one 'formal' per parameter, and a call is one 'param'
-// per argument followed by 'call f n'. Arguments, return values and stored elements are
-// converted to float where needed, like assignments. The functions' code comes after main.
+// break/continue/return are translated into plain gotos to labels.
 #include "tac.h"
 #include <iomanip>
 #include <sstream>
@@ -18,9 +14,9 @@ Operand Operand::boolc(bool v) { Operand o; o.kind = BoolC; o.iv = v ? 1 : 0; o.
 
 namespace {
 
-// Where 'break' and 'continue' jump to inside the loop / switch we are generating.
+// Where 'break' and 'continue' jump to inside the loop we are generating.
 struct Ctx {
-    std::string brk, cont;   // cont is empty for a switch
+    std::string brk, cont;
     bool contUsed;
 };
 
@@ -30,32 +26,7 @@ public:
     int tempCount, labelCount;
     std::vector<Ctx> ctx;
     std::string exitLabel;   // target of 'return', created on first use
-    FunctionNode* function;  // the function being generated (NULL: main / top level)
-    std::vector<FunctionNode*> functions;   // generated after main
-    Generator() : tempCount(0), labelCount(0), function(NULL) {}
-
-    // A call: every argument first (an argument may itself contain a call), then the params.
-    Operand call(CallNode* c, Type type, bool wantValue, const SymbolTable& table) {
-        const Symbol* f = NULL;
-        const std::vector<Symbol>& all = table.allSymbols();
-        for (size_t i = 0; i < all.size(); i++)
-            if (all[i].isFunction && all[i].name == c->name) { f = &all[i]; break; }
-        std::vector<Operand> args;
-        for (size_t i = 0; i < c->args.size(); i++) {
-            Operand a = expr(c->args[i]);
-            if (f && i < f->params.size() && f->params[i] == TY_FLOAT) a = toFloat(a);
-            args.push_back(a);
-        }
-        for (size_t i = 0; i < args.size(); i++) {
-            Instr p; p.op = Op::Param; p.a = args[i]; p.ty = args[i].ty; emit(p);
-        }
-        Instr in; in.op = Op::Call; in.label = c->name; in.argc = (int)args.size(); in.ty = type;
-        Operand result;
-        if (wantValue) { result = newTemp(type); in.result = result; }
-        emit(in);
-        return result;
-    }
-    const SymbolTable* symbols;
+    Generator() : tempCount(0), labelCount(0) {}
 
     Operand newTemp(Type t) {
         std::ostringstream ss; ss << "t" << ++tempCount;
@@ -104,35 +75,6 @@ public:
                 return t;
             }
             case NodeKind::Binary: return binary(static_cast<BinaryNode*>(n));
-            case NodeKind::Index: {
-                IndexNode* x = static_cast<IndexNode*>(n);
-                Operand i = expr(x->index);
-                Operand t = newTemp(x->type);
-                Instr in; in.op = Op::Load; in.result = t; in.a = Operand::var(x->uname, x->type); in.b = i;
-                in.ty = x->type;
-                emit(in);
-                return t;
-            }
-            case NodeKind::Call:
-                return call(static_cast<CallNode*>(n), n->type, true, *symbols);
-            case NodeKind::Ternary: {
-                // t = cond ? a : b   ==>   ifFalse cond goto Le; t = a; goto Lend; Le: t = b; Lend:
-                TernaryNode* q = static_cast<TernaryNode*>(n);
-                Operand c = expr(q->cond);
-                Operand res = newTemp(q->type);
-                std::string lElse = newLabel(), lEnd = newLabel();
-                emitIfFalse(c, lElse);
-                Operand a = expr(q->a);
-                if (q->type == TY_FLOAT) a = toFloat(a);
-                emitAssign(res, a);
-                emitGoto(lEnd);
-                emitLabel(lElse);
-                Operand b = expr(q->b);
-                if (q->type == TY_FLOAT) b = toFloat(b);
-                emitAssign(res, b);
-                emitLabel(lEnd);
-                return res;
-            }
             default: return Operand();
         }
     }
@@ -171,18 +113,10 @@ public:
         switch (n->kind) {
             case NodeKind::Program:
             case NodeKind::Block:
-            case NodeKind::DeclGroup:
                 list(static_cast<BlockNode*>(n)->stmts);
                 break;
             case NodeKind::VarDecl: {
                 VarDeclNode* d = static_cast<VarDeclNode*>(n);
-                for (size_t k = 0; k < d->initList.size(); k++) {      // int a[] = {1, 2}
-                    Operand v = expr(d->initList[k]);
-                    if (d->declType == TY_FLOAT) v = toFloat(v);
-                    Instr in; in.op = Op::Store; in.result = Operand::var(d->uname, d->declType);
-                    in.a = Operand::intc((long)k); in.b = v; in.ty = d->declType;
-                    emit(in);
-                }
                 if (d->init) {
                     Operand v = expr(d->init);
                     if (d->declType == TY_FLOAT) v = toFloat(v);
@@ -192,15 +126,6 @@ public:
             }
             case NodeKind::Assign: {
                 AssignNode* a = static_cast<AssignNode*>(n);
-                if (a->index) {             // a[i] = v
-                    Operand i = expr(a->index);
-                    Operand v = expr(a->value);
-                    if (a->type == TY_FLOAT) v = toFloat(v);
-                    Instr in; in.op = Op::Store; in.result = Operand::var(a->uname, a->type);
-                    in.a = i; in.b = v; in.ty = a->type;
-                    emit(in);
-                    break;
-                }
                 Operand v = expr(a->value);
                 if (a->type == TY_FLOAT) v = toFloat(v);
                 emitAssign(Operand::var(a->uname, a->type), v);
@@ -243,79 +168,18 @@ public:
                 emitLabel(lEnd);
                 break;
             }
-            case NodeKind::DoWhile: {
-                // L1: body; [Lc:] cond; ifFalse -> L2; goto L1; L2:
-                DoWhileNode* d = static_cast<DoWhileNode*>(n);
-                std::string lStart = newLabel(), lEnd = newLabel(), lCont = newLabel();
-                emitLabel(lStart);
-                Ctx cx; cx.brk = lEnd; cx.cont = lCont; cx.contUsed = false;
-                ctx.push_back(cx);
-                stmt(d->body);
-                if (ctx.back().contUsed) emitLabel(lCont);
-                ctx.pop_back();
-                Operand c = expr(d->cond);
-                emitIfFalse(c, lEnd);
-                emitGoto(lStart);
-                emitLabel(lEnd);
-                break;
-            }
             case NodeKind::Break:
                 emitGoto(ctx.back().brk);
                 break;
-            case NodeKind::Continue: {
-                for (int k = (int)ctx.size() - 1; k >= 0; k--) {
-                    if (ctx[k].cont.empty()) continue;      // skip switches
-                    ctx[k].contUsed = true;
-                    emitGoto(ctx[k].cont);
-                    break;
-                }
+            case NodeKind::Continue:
+                ctx.back().contUsed = true;
+                emitGoto(ctx.back().cont);
                 break;
-            }
             case NodeKind::Return: {
                 ReturnNode* r = static_cast<ReturnNode*>(n);
-                if (function) {             // return from a function
-                    Instr in; in.op = Op::Return;
-                    if (r->value) {
-                        Operand v = expr(r->value);
-                        if (function->retType == TY_FLOAT) v = toFloat(v);
-                        in.a = v; in.ty = v.ty;
-                    }
-                    emit(in);
-                    break;
-                }
                 if (r->value) expr(r->value);
                 if (exitLabel.empty()) exitLabel = newLabel();
                 emitGoto(exitLabel);
-                break;
-            }
-            case NodeKind::Switch: {
-                // dispatch: for each case, "t = v != c; ifFalse t goto Lcase"; then goto default/end.
-                SwitchNode* s = static_cast<SwitchNode*>(n);
-                Operand v = expr(s->expr);
-                std::string lEnd = newLabel();
-                std::vector<std::string> labels;
-                std::string lDefault = lEnd;
-                for (size_t i = 0; i < s->cases.size(); i++) {
-                    labels.push_back(newLabel());
-                    if (s->cases[i].isDefault) lDefault = labels[i];
-                }
-                for (size_t i = 0; i < s->cases.size(); i++) {
-                    if (s->cases[i].isDefault) continue;
-                    Operand t = newTemp(TY_BOOL);
-                    Instr in; in.op = Op::Ne; in.result = t; in.a = v;
-                    in.b = Operand::intc(s->cases[i].value); in.ty = TY_INT;
-                    emit(in);
-                    emitIfFalse(t, labels[i]);
-                }
-                emitGoto(lDefault);
-                Ctx cx; cx.brk = lEnd; cx.contUsed = false;   // no 'cont': continue skips this switch
-                ctx.push_back(cx);
-                for (size_t i = 0; i < s->cases.size(); i++) {
-                    emitLabel(labels[i]);
-                    stmt(s->cases[i].body);
-                }
-                ctx.pop_back();
-                emitLabel(lEnd);
                 break;
             }
             case NodeKind::Print: {
@@ -333,19 +197,6 @@ public:
                         i.op = Op::Out; i.a = v; i.ty = v.ty;
                     } else if (c->items[k].kind == 1) {
                         i.op = Op::OutStr; i.label = c->items[k].text;
-                    } else if (c->items[k].kind == 3) {
-                        // (c ? "a" : "b")  ==>  ifFalse c goto Le; outs "a"; goto Lend; Le: outs "b"; Lend:
-                        Operand cond = expr(c->items[k].expr);
-                        std::string lElse = newLabel(), lEnd = newLabel();
-                        emitIfFalse(cond, lElse);
-                        i.op = Op::OutStr; i.label = c->items[k].text;
-                        emit(i);
-                        emitGoto(lEnd);
-                        emitLabel(lElse);
-                        i.label = c->items[k].text2;
-                        emit(i);
-                        emitLabel(lEnd);
-                        continue;
                     } else {
                         i.op = Op::OutNl;
                     }
@@ -356,14 +207,6 @@ public:
             case NodeKind::Cin: {
                 CinNode* c = static_cast<CinNode*>(n);
                 for (size_t k = 0; k < c->vars.size(); k++) {
-                    if (c->vars[k]->kind == NodeKind::Index) {     // cin >> a[i]
-                        IndexNode* x = static_cast<IndexNode*>(c->vars[k]);
-                        Operand idx = expr(x->index);
-                        Instr i; i.op = Op::ReadElem; i.result = Operand::var(x->uname, x->type);
-                        i.a = idx; i.ty = x->type;
-                        emit(i);
-                        continue;
-                    }
                     IdentNode* v = static_cast<IdentNode*>(c->vars[k]);
                     Instr i; i.op = Op::Read;
                     i.result = Operand::var(v->uname, v->type);
@@ -372,12 +215,6 @@ public:
                 }
                 break;
             }
-            case NodeKind::Call:
-                call(static_cast<CallNode*>(n), n->type, false, *symbols);
-                break;
-            case NodeKind::Function:        // generated after main (see generateTAC)
-                functions.push_back(static_cast<FunctionNode*>(n));
-                break;
             default:
                 break;
         }
@@ -388,22 +225,8 @@ public:
 
 TacProgram generateTAC(BlockNode* program, const SymbolTable& table) {
     Generator g;
-    g.symbols = &table;
     g.stmt(program);
     if (!g.exitLabel.empty()) g.emitLabel(g.exitLabel);   // 'return' jumps here
-    for (size_t k = 0; k < g.functions.size(); k++) {      // then every function
-        FunctionNode* f = g.functions[k];
-        g.function = f;
-        Instr start; start.op = Op::Func; start.label = f->name; g.emit(start);
-        for (size_t i = 0; i < f->params.size(); i++) {
-            Instr p; p.op = Op::Formal; p.result = Operand::var(f->params[i].uname, f->params[i].type);
-            p.ty = f->params[i].type;
-            g.emit(p);
-        }
-        g.list(f->body->stmts);
-        Instr end; end.op = Op::EndFunc; g.emit(end);
-    }
-    g.function = NULL;
     g.prog.vars = table.allSymbols();
     return g.prog;
 }
@@ -469,18 +292,6 @@ std::string instrStr(const Instr& i) {
         case Op::OutStr:     ss << "outs " << quoted(i.label); break;
         case Op::OutNl:      ss << "outnl"; break;
         case Op::Read:       ss << "read " << operandStr(i.result); break;
-        case Op::Load:       ss << operandStr(i.result) << " = " << operandStr(i.a) << "[" << operandStr(i.b) << "]"; break;
-        case Op::Store:      ss << operandStr(i.result) << "[" << operandStr(i.a) << "] = " << operandStr(i.b); break;
-        case Op::ReadElem:   ss << "read " << operandStr(i.result) << "[" << operandStr(i.a) << "]"; break;
-        case Op::Func:       ss << "func " << i.label << ":"; break;
-        case Op::Formal:     ss << "formal " << operandStr(i.result); break;
-        case Op::Return:     ss << "return"; if (i.a.kind != Operand::None) ss << " " << operandStr(i.a); break;
-        case Op::EndFunc:    ss << "endfunc"; break;
-        case Op::Param:      ss << "param " << operandStr(i.a); break;
-        case Op::Call:
-            if (i.result.kind != Operand::None) ss << operandStr(i.result) << " = ";
-            ss << "call " << i.label << " " << i.argc;
-            break;
         default:             ss << operandStr(i.result) << " = " << operandStr(i.a) << " "
                                 << opSym(i.op) << " " << operandStr(i.b); break;
     }
@@ -489,7 +300,7 @@ std::string instrStr(const Instr& i) {
 
 void printTAC(const TacProgram& p, std::ostream& os) {
     for (size_t k = 0; k < p.code.size(); k++) {
-        if (p.code[k].op == Op::Label || p.code[k].op == Op::Func) os << instrStr(p.code[k]) << "\n";
+        if (p.code[k].op == Op::Label) os << instrStr(p.code[k]) << "\n";
         else os << "    " << instrStr(p.code[k]) << "\n";
     }
 }

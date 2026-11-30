@@ -47,8 +47,8 @@ print n;
 using namespace std;
 
 int fact = 1;
-for (int i = 1; i <= 5; i++) {
-    fact *= i;
+for (int i = 1; i <= 5; i = i + 1) {
+    fact = fact * i;
 }
 cout << fact << endl;
 """),
@@ -66,23 +66,21 @@ print evens > 5 && !(evens == 0);
 using namespace std;
 
 int main() {
-    int a = 7, b = 3;
+    int a = 7;
+    int b = 3;
     cout << "a + b = " << a + b << endl;
-    for (int i = 1; i <= 6; i++) {
+    for (int i = 1; i <= 6; i = i + 1) {
         if (i == 2) continue;
         if (i == 5) break;
         cout << i << " ";
     }
     cout << endl;
-    int n = 4, fact = 1;
-    do { fact *= n; n--; } while (n > 0);
+    int n = 4;
+    int fact = 1;
+    while (n > 0) { fact = fact * n; n = n - 1; }
     cout << "4! = " << fact << endl;
-    switch (a % 3) {
-        case 0: cout << "zero"; break;
-        case 1: cout << "one"; break;
-        default: cout << "two";
-    }
-    cout << endl << "max = " << (a > b ? a : b) << endl;
+    if (a > b) cout << "max = " << a << endl;
+    else cout << "max = " << b << endl;
     return 0;
 }
 """),
@@ -122,8 +120,7 @@ if (a) { print a; }
 ]
 
 PHASES = [("Headers", "--headers"), ("Tokens", "--tokens"), ("AST", "--ast"),
-          ("Symbols", "--symtab"), ("TAC", "--tac"), ("Optimized", "--opt"),
-          ("Assembly", "--asm"), ("Output", "--run")]
+          ("Symbols", "--symtab"), ("TAC", "--tac"), ("Optimized", "--opt")]
 
 
 def wrap_in_main(src):

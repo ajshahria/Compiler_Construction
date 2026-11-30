@@ -23,12 +23,13 @@ Intermediate code generator    ──►  Three Address Code (TAC)      the requ
    │
    ▼  bonus
 Optimizer (--opt) · AST graph (--dot) · TAC interpreter (--run) · x86 assembly (--asm)
+(the minimal C++ compiler has only --opt)
 ```
 
 | Compiler | Folder | Executable | Written in | Author | Style it also accepts (bonus) |
 |---|---|---|---|---|---|
 | **tricora** (C) | [`backend/c-compiler`](backend/c-compiler) | `build/tricora` | C | Sabika Rahman | `#include`, `int main()`, `return`, `printf`, `scanf`, functions, arrays, `for`, `do-while`, `switch`, `continue`, `++`, `+=` |
-| **compiler** (C++) | [`backend/c++_compiler`](backend/c++_compiler) | `build/compiler.exe` | C++11 | Abdul Julil Shahria | `#include`, `int main()`, `cout`, `cin`, functions, arrays, `for`, `do-while`, `switch`, `continue`, `?:`, `++`, `+=` |
+| **compiler** (C++) | [`backend/c++_compiler`](backend/c++_compiler) | `build/compiler.exe` | C++11 | Abdul Julil Shahria | `#include`, `int main()`, `cout`, `cin`, `for`, `break`, `continue` (kept minimal: no functions, arrays, `switch`, `++`, `+=`) |
 | **minijavac** (Java) | [`backend/javacompiler`](backend/javacompiler) | `build/minijavac` | C++17 | Saima Suchi | `class` with `main`, `import`, `System.out.println`, `Scanner`, `boolean`, static methods, arrays, `for`, `do-while`, `switch`, `continue`, `++` |
 
 A program written exactly as in the manual compiles with **all three compilers, with no flags**. Each compiler's README explains its own features, options and output in detail.
@@ -77,29 +78,29 @@ Every feature in the manual's section 14 table is implemented in all three compi
 
 | Feature (section 14) | C | C++ | Java |
 |---|---|---|---|
-| Arrays | `int a[5];` `int b[] = {1, 2};` `a[i]` | `int a[5];` `int b[] = {1, 2};` `a[i]`, `cin >> a[i]` | `int[] a = new int[5];` `int[] b = {1, 2};` `a[i]`, `a.length` |
-| Functions, calls, parameters, `return` | `int f(int x) { ... }`, `void g()`, recursion | `int f(int x) { ... }`, `void g()`, recursion | `static int f(int x) { ... }`, `static void g()`, recursion |
+| Arrays | `int a[5];` `int b[] = {1, 2};` `a[i]` | — (left out) | `int[] a = new int[5];` `int[] b = {1, 2};` `a[i]`, `a.length` |
+| Functions, calls, parameters, `return` | `int f(int x) { ... }`, `void g()`, recursion | — (left out; `return` only in `main`) | `static int f(int x) { ... }`, `static void g()`, recursion |
 | `for` loop | ✅ | ✅ | ✅ |
-| `do-while` loop | ✅ | ✅ | ✅ |
-| `switch-case` (with `break`, `default`) | ✅ | ✅ | ✅ |
-| Unary operators, `++`/`--` | ✅ (also `+= -= *= /= %=`, and `continue`) | ✅ (also `+= -= *= /=`, `continue`, `?:`) | ✅ (also `continue`) |
+| `do-while` loop | ✅ | — | ✅ |
+| `switch-case` (with `break`, `default`) | ✅ | — | ✅ |
+| Unary operators, `++`/`--` | ✅ (also `+= -= *= /= %=`, and `continue`) | unary `-` and `!` only (`continue` too) | ✅ (also `continue`) |
 | Constant folding (`--opt`) | ✅ | ✅ | ✅ |
 | Dead code elimination (`--opt`) | ✅ | ✅ | ✅ |
-| AST visualization with Graphviz (`--dot`) | ✅ | ✅ | ✅ |
+| AST visualization with Graphviz (`--dot`) | ✅ | — | ✅ |
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | ✅ one web IDE for all three compilers | ✅ | ✅ |
 
-In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t1` (the index counts elements). A function is a `func f:` … `endfunc` block whose parameters are taken with `formal x`; a call passes each argument with `param x`, then `t2 = call f 2`. A call saves the called function's own variables, so recursion works in `--run` and in the `--asm` output.
+In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t1` (the index counts elements). A function is a `func f:` … `endfunc` block whose parameters are taken with `formal x`; a call passes each argument with `param x`, then `t2 = call f 2`. A call saves the called function's own variables, so recursion works in `--run` and in the `--asm` output. (C and Java; the C++ compiler has no arrays or functions.)
 
-- **Language extensions** beyond that table: C++ `?:` and `+= -= *= /=`, C `+= -= *= /= %=`, `continue` in all three.
-- **Real-language program forms.** C: `#include <stdio.h>`, `int main()` and other functions, `return`, type-checked `printf`. C++: `#include <iostream>`, `int main()` and other functions, `cout`. Java: a `class` with `main` and static methods, `System.out.println`, `import`.
+- **Language extensions** beyond that table: C `+= -= *= /= %=`, `continue` in all three.
+- **Real-language program forms.** C: `#include <stdio.h>`, `int main()` and other functions, `return`, type-checked `printf`. C++: `#include <iostream>`, `int main()`, `cout`. Java: a `class` with `main` and static methods, `System.out.println`, `import`.
 - **Program input** in all three: C `scanf`, C++ `cin >>`, Java `Scanner` (`nextInt`, `nextFloat`, `nextDouble`, `nextBoolean`). Each read becomes the TAC instruction `read x`.
 - **Headers phase** in all three (`--headers`): the `#include` headers (C, C++) or `import` lines (Java), with their line numbers.
 - **Optimization** (`--opt`): constant propagation and folding, dead and unreachable code elimination, removal of unused temporaries.
-- **AST visualization**: `--dot` prints the AST as a Graphviz graph (`dot -Tpng ast.dot -o ast.png`), and the web interface draws the AST as a tree diagram.
+- **AST visualization**: `--dot` (C and Java) prints the AST as a Graphviz graph (`dot -Tpng ast.dot -o ast.png`), and the web interface draws the AST as a tree diagram.
 - **Improved error recovery**: errors in several statements are reported in one run, with hints such as "missing ';' at the end of line 5?".
 - **Graphical user interface**: a browser IDE for all three compilers, which also works on phones (see [Web interface](#web-interface)).
-- **Beyond the manual's scope** (not graded): a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`).
+- **Beyond the manual's scope** (not graded): a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`), in the C and Java compilers.
 
 ## Language summary
 
@@ -154,7 +155,7 @@ backend/c++_compiler/build/compiler.exe  program.txt
 backend/javacompiler/build/minijavac     program.txt
 ```
 
-Each phase can be shown on its own. These options work in all three compilers:
+Each phase can be shown on its own. These options work in all three compilers, except `--dot`, `--run`, `--asm` and `-o`, which the minimal C++ compiler leaves out:
 
 | Option | Shows |
 |---|---|
@@ -168,7 +169,7 @@ Each phase can be shown on its own. These options work in all three compilers:
 | `--run` | runs the program and prints its output; input comes from standard input (bonus) |
 | `--asm` | x86 assembly (bonus) |
 | `--all` | every phase above |
-| `-o file` | writes the output to a file (the C++ compiler writes the assembly) |
+| `-o file` | writes the output to a file |
 
 The C++ and Java compilers also take `--strict`, which requires the full C++ form (`#include <iostream>` and `int main()`) or Java form (`class Name { public static void main(String[] args) { … } }`) instead of the manual's plain list of statements.
 
@@ -246,10 +247,10 @@ Every compiler has a `tests/` folder with the four categories required by sectio
 
 | Category | C | C++ | Java | Demonstrates |
 |---|---|---|---|---|
-| `valid/` | 23 | 25 | 22 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, and the `--dot` graph |
-| `lexical/` | 5 | 7 | 5 | invalid characters, invalid identifiers, unterminated comments and strings, unknown headers or imports |
+| `valid/` | 23 | 21 | 22 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, and the `--dot` graph |
+| `lexical/` | 5 | 8 | 5 | invalid characters, invalid identifiers, unterminated comments and strings, unknown headers or imports |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, a broken `for` / `do-while`, a class without `main`, several errors in one file |
-| `semantic/` | 14 | 10 | 11 | all six rules of section 4.5, plus printf/scanf, Scanner and initialization checks, and the rules for arrays, functions, `break`, `continue` and `switch` |
+| `semantic/` | 14 | 8 | 11 | all six rules of section 4.5, plus printf/scanf, Scanner and initialization checks, and the rules for arrays, functions, `break`, `continue` and `switch` |
 
 Run them all:
 
@@ -259,7 +260,7 @@ make -C backend/c++_compiler test
 make -C backend/javacompiler test
 ```
 
-Current result: **C 46/46, C++ 51/51, Java 43/43 passing.** The Docker build runs all three suites, so a deployment fails if any test fails.
+Current result: **C 46/46, C++ 46/46, Java 43/43 passing.** The Docker build runs all three suites, so a deployment fails if any test fails.
 
 ## Web interface
 
@@ -270,10 +271,10 @@ A browser IDE for all three compilers (bonus: GUI). Try it at [tricora.onrender.
   - errors are underlined in red on their line
   - your code is saved separately for each language in the browser
 - **Examples ▾:** seven ready-made programs per language: the manual's sample, a full program, reading input, constant folding, and one program each with lexical, syntax and semantic errors. Picking one only loads it; it runs when you press Compile.
-- **Output (right):** one tab per phase, grouped as *front end* (Headers, Tokens, AST, Symbol Table, TAC), *back end* (Optimized TAC, Assembly, Output) and *Errors*.
+- **Output (right):** one tab per phase, grouped as *front end* (Headers, Tokens, AST, Symbol Table, TAC), *back end* (Optimized TAC, Assembly, Output; C++ has only Optimized TAC) and *Errors*.
   - The **AST** tab draws the tree as a diagram: coloured by node kind, foldable, zoomable. Clicking a node jumps to its line.
   - The **Optimized TAC** tab can show the TAC and the optimized TAC side by side, with the number of instructions saved.
-  - When the program reads input, an input box appears under Output.
+  - When the program reads input, an input box appears under Output (C and Java).
 - **Pipeline:** the top bar shows Lexer → Parser → Semantic → TAC → Run, which turn green or red after Compile and show where compilation stopped.
 - **Projector mode:** a light theme and A−/A+ font size buttons.
 - **Wrong-language notice:** if the code looks like another language (for example C code with Java selected), a bar offers to move it there.

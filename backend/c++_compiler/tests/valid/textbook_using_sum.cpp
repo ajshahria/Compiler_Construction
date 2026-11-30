@@ -1,9 +1,10 @@
-// stdin: 3 4
 #include <iostream>
 using namespace std;
 
 int main() {
-    int num1, num2, sum;
+    int num1;
+    int num2;
+    int sum;
 
     cout << "Enter first number: ";
     cin >> num1; // Directly uses cin

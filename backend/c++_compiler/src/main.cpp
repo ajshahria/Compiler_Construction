@@ -1,14 +1,10 @@
-// main.cpp - compiler driver: runs the six phases in order.
-//   lexer -> parser (AST) -> semantic (symbol table) -> TAC -> optimizer -> codegen / interpreter
+// main.cpp - compiler driver: runs the phases in order.
+//   lexer -> parser (AST) -> semantic (symbol table) -> TAC -> optimizer
 #include <cstdio>
-#include <cstring>
-#include <fstream>
 #include <iostream>
 #include "ast.h"
-#include "codegen.h"
 #include "diagnostics.h"
 #include "headers.h"
-#include "interpreter.h"
 #include "optimizer.h"
 #include "semantic.h"
 #include "symbol_table.h"
@@ -21,8 +17,7 @@ extern BlockNode* g_program;
 extern int g_mainCount, g_secondMainLine, g_mainVoidLine;
 extern Node* g_mainBlock;
 
-// A C++ program must define 'int main() { ... }' and may only declare variables and
-// (bonus) other functions outside it.
+// A C++ program must define 'int main() { ... }' and may only declare variables outside it.
 static void checkProgramStructure() {
     if (g_mainCount == 0)
         reportError(PH_SYNTAX, 1, "program has no 'int main()' function: define 'int main() { ... }'");
@@ -33,10 +28,9 @@ static void checkProgramStructure() {
     for (size_t i = 0; i < g_program->stmts.size(); i++) {
         Node* s = g_program->stmts[i];
         if (s == g_mainBlock) continue;
-        if (s->kind == NodeKind::VarDecl || s->kind == NodeKind::DeclGroup) continue;   // global variables
-        if (s->kind == NodeKind::Function) continue;                                     // functions (bonus)
+        if (s->kind == NodeKind::VarDecl) continue;                                      // global variables
         if (s->kind == NodeKind::Block && static_cast<BlockNode*>(s)->stmts.empty()) continue;  // stray ';'
-        reportError(PH_SYNTAX, s->line, "statement outside of main(): only declarations and functions are allowed at the top level");
+        reportError(PH_SYNTAX, s->line, "statement outside of main(): only declarations are allowed at the top level");
     }
 }
 
@@ -46,15 +40,10 @@ static void usage() {
         "  --headers  list the #include headers found (preprocessor step)\n"
         "  --tokens   print the token stream (phase 1)\n"
         "  --ast      print the abstract syntax tree (phase 2)\n"
-        "  --dot      print the abstract syntax tree as a Graphviz graph\n"
-        "             (render it with: dot -Tpng ast.dot -o ast.png)\n"
         "  --symtab   print the symbol table (phase 3)\n"
         "  --tac      print three address code (phase 4)   [default]\n"
         "  --opt      print optimized TAC (phase 5)\n"
-        "  --asm      print x86 assembly (phase 6)\n"
-        "  --run      execute the program with the TAC interpreter\n"
-        "  --all      tokens, ast, symtab, tac, opt, asm and run\n"
-        "  -o <file>  write the assembly to <file>\n"
+        "  --all      headers, tokens, ast, symtab, tac and opt\n"
         "  --allow-no-header  do not require #include <iostream>\n"
         "  --allow-no-main    do not require int main() (statements may stand alone)\n"
         "  --manual   same as both flags above: the lab manual's program style\n"
@@ -64,9 +53,8 @@ static void usage() {
 
 int main(int argc, char** argv) {
     bool wHeaders = false, wTokens = false, wAst = false, wSym = false, wTac = false;
-    bool wOpt = false, wAsm = false, wRun = false, wDot = false;
+    bool wOpt = false;
     const char* file = NULL;
-    const char* asmOut = NULL;
     bool allowNoHeader = false, allowNoMain = false, strict = false;
 
     for (int i = 1; i < argc; i++) {
@@ -74,23 +62,19 @@ int main(int argc, char** argv) {
         if (a == "--headers") wHeaders = true;
         else if (a == "--tokens") wTokens = true;
         else if (a == "--ast") wAst = true;
-        else if (a == "--dot") wDot = true;
         else if (a == "--symtab") wSym = true;
         else if (a == "--tac") wTac = true;
         else if (a == "--opt") wOpt = true;
-        else if (a == "--asm") wAsm = true;
-        else if (a == "--run") wRun = true;
         else if (a == "--allow-no-header") allowNoHeader = true;
         else if (a == "--allow-no-main") allowNoMain = true;
         else if (a == "--manual") allowNoHeader = allowNoMain = true;
         else if (a == "--strict") strict = true;
-        else if (a == "--all") wHeaders = wTokens = wAst = wSym = wTac = wOpt = wAsm = wRun = true;
-        else if (a == "-o" && i + 1 < argc) { asmOut = argv[++i]; wAsm = true; }
+        else if (a == "--all") wHeaders = wTokens = wAst = wSym = wTac = wOpt = true;
         else if (a == "--help" || a == "-h") { usage(); return 0; }
         else file = argv[i];
     }
     if (!file) { usage(); return 1; }
-    if (!(wHeaders || wTokens || wAst || wSym || wTac || wOpt || wAsm || wRun || wDot)) wTac = true;
+    if (!(wHeaders || wTokens || wAst || wSym || wTac || wOpt)) wTac = true;
 
     yyin = fopen(file, "r");
     if (!yyin) { std::cerr << "Cannot open file '" << file << "'\n"; return 1; }
@@ -121,10 +105,6 @@ int main(int argc, char** argv) {
     }
     if (wHeaders) { std::cout << "=== Headers ===\n"; printHeaders(std::cout); }
     if (wAst) { std::cout << "=== AST ===\n"; g_program->print(std::cout, 0); }
-    if (wDot) {                       // only the graph, so the output is a valid .dot file
-        printDot(g_program, std::cout);
-        if (!(wSym || wTac || wOpt || wAsm || wRun)) return 0;
-    }
 
     // Phase 3: semantic analysis with the symbol table.
     SymbolTable table;
@@ -140,23 +120,6 @@ int main(int argc, char** argv) {
     if (wTac) { std::cout << "=== Three Address Code ===\n"; printTAC(tac, std::cout); }
 
     // Phase 5: optimization.
-    TacProgram opt = optimize(tac);
-    if (wOpt) { std::cout << "=== Optimized TAC ===\n"; printTAC(opt, std::cout); }
-
-    // Phase 6: code generation (+ interpreter to run the result).
-    if (wAsm) {
-        std::string text = generateAssembly(opt);
-        if (asmOut) {
-            std::ofstream f(asmOut);
-            f << text;
-            std::cout << "Assembly written to " << asmOut << "\n";
-        } else {
-            std::cout << "=== x86 Assembly ===\n" << text;
-        }
-    }
-    if (wRun) {
-        std::cout << "=== Program Output ===\n";
-        if (!interpret(opt, std::cout, std::cin)) return 2;
-    }
+    if (wOpt) { std::cout << "=== Optimized TAC ===\n"; printTAC(optimize(tac), std::cout); }
     return 0;
 }

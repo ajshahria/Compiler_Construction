@@ -39,6 +39,3 @@ L2:
     t5 = total + 1
     out t5
     outnl
-=== Program Output ===
-30
-31
