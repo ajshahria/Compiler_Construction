@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          2     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
 === Three Address Code ===
     outs "Enter the first number: "
     read num1
@@ -23,5 +23,3 @@ L1:
     outs "The sum is: "
     out sum
     outs "\n"
-=== Program Output ===
-Enter the first number: Enter the second number: The sum is: 7

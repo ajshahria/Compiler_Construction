@@ -4,11 +4,11 @@ Header              Line  Category      Role in this compiler
 <iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
 <cmath>             2     Math          accepted (no effect)  - sqrt, pow, sin, ...
 === Three Address Code ===
-    N = 5
+    n = 5
     total = 0.0
     i = 1
 L1:
-    t1 = i <= N
+    t1 = i <= n
     ifFalse t1 goto L2
     t2 = (float) i
     t3 = 1.0 / t2
@@ -23,23 +23,16 @@ L2:
     outnl
     x = 17
     t6 = x % 2
-    t7 = t6 == 0
-    ifFalse t7 goto L4
-    t8 = 0
-    goto L5
-L4:
-    t8 = 1
-L5:
-    out t8
+    out t6
     outnl
-    goto L6
-L6:
+    goto L4
+L4:
 === Optimized TAC ===
-    N = 5
+    n = 5
     total = 0.0
     i = 1
 L1:
-    t1 = i <= N
+    t1 = i <= n
     ifFalse t1 goto L2
     t2 = (float) i
     t3 = 1.0 / t2
@@ -53,6 +46,3 @@ L2:
     x = 17
     out 1
     outnl
-=== Program Output ===
-H5 = 2.28333
-1

@@ -13,5 +13,3 @@ L1:
     g = 5
     out 10
     outnl
-=== Program Output ===
-10

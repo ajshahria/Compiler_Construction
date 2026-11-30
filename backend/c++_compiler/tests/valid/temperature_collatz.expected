@@ -28,28 +28,28 @@ L2:
     steps = 0
     n = 27
 L4:
-    t9 = n % 2
-    t10 = t9 == 0
-    ifFalse t10 goto L7
-    t11 = n / 2
-    n = t11
-    goto L8
+    t9 = n != 1
+    ifFalse t9 goto L5
+    t10 = n % 2
+    t11 = t10 == 0
+    ifFalse t11 goto L6
+    t12 = n / 2
+    n = t12
+    goto L7
+L6:
+    t13 = 3 * n
+    t14 = t13 + 1
+    n = t14
 L7:
-    t12 = 3 * n
-    t13 = t12 + 1
-    n = t13
-L8:
-    t14 = steps + 1
-    steps = t14
-    t15 = n != 1
-    ifFalse t15 goto L5
+    t15 = steps + 1
+    steps = t15
     goto L4
 L5:
     outs "collatz steps: "
     out steps
     outnl
-    goto L9
-L9:
+    goto L8
+L8:
 === Optimized TAC ===
     c = -10.0
     row = 0
@@ -71,26 +71,20 @@ L2:
     steps = 0
     n = 27
 L4:
-    t9 = n % 2
-    t10 = t9 == 0
-    ifFalse t10 goto L7
+    t9 = n != 1
+    ifFalse t9 goto L5
+    t10 = n % 2
+    t11 = t10 == 0
+    ifFalse t11 goto L6
     n = n / 2
-    goto L8
+    goto L7
+L6:
+    t13 = 3 * n
+    n = t13 + 1
 L7:
-    t12 = 3 * n
-    n = t12 + 1
-L8:
     steps = steps + 1
-    t15 = n != 1
-    ifFalse t15 goto L5
     goto L4
 L5:
     outs "collatz steps: "
     out steps
     outnl
-=== Program Output ===
--10C = 14F
-5.5C = 41.9F
-21C = 69.8F
-36.5C = 97.7F
-collatz steps: 111

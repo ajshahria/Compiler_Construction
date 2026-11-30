@@ -6,13 +6,13 @@ int main() {
         for (int c = 1; c <= 4; c++) {
             if (c > r) break;
             cout << r * c << "\t";
-            grid += r * c;
+            grid = grid + r * c;
         }
         cout << endl;
     }
     int k = 10;
     while (k > 0) {
-        k -= 3;
+        k = k - 3;
         if (k == 4) continue;
         cout << k << " ";
     }

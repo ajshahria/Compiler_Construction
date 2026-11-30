@@ -18,7 +18,7 @@ int fib(int n) {
 
 float average(int count) {
     int total = 0;
-    for (int i = 0; i < count; i++) total += data[i];
+    for (int i = 0; i < count; i++) total = total + data[i];
     return total / 1.0 / count;
 }
 
@@ -46,7 +46,7 @@ int main() {
     int squares[5];
     for (int i = 0; i < 5; i++) squares[i] = i * i;
     squares[4]++;
-    squares[1] += 10;
+    squares[1] = squares[1] + 10;
     cout << squares[4] << " " << squares[1] << endl;
     float input[2];
     cin >> squares[0] >> input[1];

@@ -34,10 +34,3 @@ Header              Line  Category      Role in this compiler
     print 3
     print -2.5
     print false
-=== Program Output ===
-8.5
-true
-3
-3
--2.5
-false

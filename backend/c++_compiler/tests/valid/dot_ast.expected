@@ -69,5 +69,3 @@ func twice:
     t3 = x * 2
     return t3
     endfunc
-=== Program Output ===
-8

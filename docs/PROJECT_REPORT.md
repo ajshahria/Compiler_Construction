@@ -137,13 +137,32 @@ Every optional feature of section 14 is implemented in all three compilers:
 | Arrays | `int a[5];` `int b[] = {1, 2};` | `int a[5];` `cin >> a[i];` | `int[] a = new int[5];` `a.length` |
 | Functions, calls, parameters, `return` | `int f(int x) { ... }`, recursion | `int f(int x) { ... }`, recursion | `static int f(int x) { ... }`, recursion |
 | `for`, `do-while`, `switch-case` | ✅ | ✅ | ✅ |
-| Unary operators, `++` / `--` | ✅ (also `+= -= *= /= %=`) | ✅ (also `+= -= *= /=`, `?:`) | ✅ |
+| Unary operators, `++` / `--` | ✅ (also `+= -= *= /= %=`) | ✅ | ✅ |
 | Constant folding, dead code elimination | `--opt` | `--opt` | `--opt` |
 | AST visualization with Graphviz | `--dot` | `--dot` | `--dot` |
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | one web IDE for all three | | |
 
-The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
+The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), and, in the C and Java compilers, a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
+
+### 3.5 Keeping the C++ compiler small: what was removed
+
+After the rest of the project was finished, the C++ compiler was trimmed to keep it small and easy to explain (about 930 lines of source were removed, most of them the assembly generator and the interpreter). Only features that the manual does not award as bonuses were removed, so every item of section 14 above still works, as does every required check of sections 4 and 5.
+
+**Removed** from the C++ compiler:
+
+- the ternary `?:`;
+- the compound assignments `+= -= *= /=` (write `x = x + e`; `x++` still works);
+- the types `double`, `long`, `long long`, `short` and `const`, and several variables in one declaration (`int a, b;`);
+- the phases `--asm` (x86 assembly) and `--run` (the TAC interpreter), which are beyond the manual's scope.
+
+**Consequences:**
+
+- No bonus marks are lost: arrays, functions, `do-while`, `switch-case`, `++`/`--`, `--opt`, `--dot`, error recovery and the web interface all still work in C++.
+- Some ordinary C++ programs (with `+=`, `?:`, `double` or `int a, b;`) are rejected until they are rewritten. Each removed operator gives one clear error, for example `'+=' is not supported in this language`.
+- C++ programs can no longer be run: the website shows no Output tab or input box for C++, and the TAC can no longer be checked by executing it.
+- The C++ test suite now has 50 tests (51 before): tests that used the removed syntax were rewritten (their TAC is unchanged), and a test of the new error message was added. The tests now compare the TAC only.
+- The change touched the lexer, parser, AST, semantic analyzer and TAC generator, as well as the website, the READMEs and this report.
 
 ## 4. Compiler Architecture
 
@@ -190,7 +209,7 @@ The project also goes beyond section 14 with program input (`scanf`, `cin`, `Sca
 - **The parser builds the AST bottom-up.** Each grammar rule's action creates a node from the nodes of its right-hand side, so when the start symbol is reduced the whole tree is complete. The driver receives the root.
 - **The semantic analyzer walks the AST** once, depth-first. It opens and closes scopes in the symbol table as it enters and leaves blocks, writes a type into every expression node, and writes a unique TAC name into every variable reference.
 - **The TAC generator walks the annotated AST** and only runs if no lexical, syntax or semantic error was found. It relies on two things the earlier phases guarantee: the tree's shape already reflects operator precedence, and every name has been resolved to a unique variable.
-- **The driver** (`src/main.c` or `src/main.cpp`) runs the phases in order and stops after the first phase that reports errors. Options print the output of a single phase: `--tokens`, `--ast`, `--dot`, `--symtab`, `--tac` (the default), and the bonus `--opt`, `--run`, `--asm`, or `--all` for every phase. The exit status is 0 for a correct program and 1 for a program with errors.
+- **The driver** (`src/main.c` or `src/main.cpp`) runs the phases in order and stops after the first phase that reports errors. Options print the output of a single phase: `--tokens`, `--ast`, `--dot`, `--symtab`, `--tac` (the default), and the bonus `--opt`, `--run`, `--asm` (`--run` and `--asm` in C and Java only), or `--all` for every phase. The exit status is 0 for a correct program and 1 for a program with errors.
 - **The web interface** (`server/`, `frontend/`) is a FastAPI server that runs a compiler once per phase and a React editor that shows each phase in its own tab, draws the AST as a tree, and underlines errors on their line.
 
 **[Screenshot]** the web interface with the TAC tab open on the manual's sample program.
@@ -492,7 +511,7 @@ print x
 L4:
 ```
 
-All three compilers produce this TAC; run with `--run`, it prints `55`.
+All three compilers produce this TAC; run with `--run` (C and Java), it prints `55`.
 
 ### 10.4 Bonus constructs in the TAC
 
@@ -527,8 +546,8 @@ TAC is the final required output (manual section 4.6). The optional back end wor
   print 8
   ```
 
-- **Interpreter (`--run`)** executes the TAC, reading input from standard input. A call saves the called function's own variables and restores them on return, so recursion works even though every variable has a single cell. Division by zero, an array index out of bounds and endless loops stop the program with a runtime error.
-- **Assembly (`--asm`)** translates the optimized TAC into 32-bit x86 (AT&T syntax) for MinGW `gcc`. The output of the assembled programs was checked against `--run`.
+- **Interpreter (`--run`, C and Java)** executes the TAC, reading input from standard input. A call saves the called function's own variables and restores them on return, so recursion works even though every variable has a single cell. Division by zero, an array index out of bounds and endless loops stop the program with a runtime error.
+- **Assembly (`--asm`, C and Java)** translates the optimized TAC into 32-bit x86 (AT&T syntax) for MinGW `gcc`. The output of the assembled programs was checked against `--run`.
 
 ## 11. Challenges
 
@@ -556,21 +575,21 @@ Each compiler has a `tests/` folder with the four categories required by section
 
 | Category | C | C++ | Java | What the tests demonstrate |
 |---|---|---|---|---|
-| `valid/` | 23 | 25 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
-| `lexical/` | 5 | 7 | 5 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports |
+| `valid/` | 23 | 24 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
+| `lexical/` | 5 | 8 | 5 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, broken `for` / `do-while`, a misplaced or missing `main`, several errors in one file |
-| `semantic/` | 14 | 10 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
-| **Total** | **46** | **51** | **43** | |
+| `semantic/` | 14 | 9 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
+| **Total** | **46** | **50** | **43** | |
 
 ### 12.2 Results
 
 ```sh
 make -C backend/c-compiler test        # 46 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 51  Failed: 0
+make -C backend/c++_compiler test      # Passed: 50  Failed: 0
 make -C backend/javacompiler test      # 43 passed, 0 failed
 ```
 
-All 140 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
+All 139 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
 
 ### 12.3 Required test categories (section 15)
 

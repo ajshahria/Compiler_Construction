@@ -97,6 +97,3 @@ L2:
     outs "total = "
     out total
     outnl
-=== Program Output ===
-right: 1 equilateral: 0
-total = 37

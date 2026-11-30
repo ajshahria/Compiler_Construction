@@ -7,8 +7,8 @@
 using namespace std;
 
 int total = 0;
-for (int i = 1; i <= 4; i++) {
-    total += i * i;
+for (int i = 1; i <= 4; i = i + 1) {
+    total = total + i * i;
 }
 cout << total << endl;
 std::cout << total + 1 << std::endl;

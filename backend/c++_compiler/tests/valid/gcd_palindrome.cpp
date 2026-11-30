@@ -2,7 +2,8 @@
 using namespace std;
 
 int main() {
-    int a = 84, b = 36;
+    int a = 84;
+    int b = 36;
     while (b != 0) {
         int r = a % b;
         a = b;
@@ -10,11 +11,14 @@ int main() {
     }
     cout << "GCD = " << a << endl;
 
-    int num = 12321, rev = 0, copy = num;
+    int num = 12321;
+    int rev = 0;
+    int copy = num;
     while (copy > 0) {
         rev = rev * 10 + copy % 10;
-        copy /= 10;
+        copy = copy / 10;
     }
-    cout << num << (rev == num ? " is" : " is not") << " a palindrome" << endl;
+    if (rev == num) cout << num << " is a palindrome" << endl;
+    else cout << num << " is not a palindrome" << endl;
     return 0;
 }

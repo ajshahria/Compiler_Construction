@@ -2,7 +2,7 @@
 
 **Author:** Abdul Julil Shahria · part of [Tricora](../../readme.md), the Compiler Construction Lab project
 
-`compiler` is a compiler for the lab manual's mini language written in **C++** style. It is built with **Flex**, **Bison** and **C++11**. It takes a program written exactly as in the manual, or the same program written as ordinary C++ (`#include <iostream>`, `int main()`, `cout`, `cin`, `for`, `switch`, …), and produces **Three Address Code (TAC)**, the output the manual requires. Bonus phases then optimize the TAC, translate it to x86 assembly, or run it.
+`compiler` is a small compiler for the lab manual's mini language written in **C++** style. It is built with **Flex**, **Bison** and **C++11**. It takes a program written exactly as in the manual, or the same program written as C++ (`#include <iostream>`, `int main()`, `cout`, `cin`, functions, arrays, `for`, `switch`, …), and produces **Three Address Code (TAC)**, the output the manual requires. A bonus phase then optimizes the TAC, and `--dot` draws the AST with Graphviz.
 
 ```text
 source file
@@ -13,9 +13,7 @@ source file
   ├─► Semantic analysis         src/semantic/  +  src/symbol_table/    scope and type errors
   ├─► TAC generation            src/tac/             Three Address Code  ◄── required output
   │
-  ├─► Optimizer (bonus)         src/optimizer/       --opt
-  ├─► x86 code generator (bonus) src/codegen/        --asm
-  └─► TAC interpreter (bonus)   src/interpreter/     --run
+  └─► Optimizer (bonus)         src/optimizer/       --opt
 ```
 
 ## What it accepts
@@ -28,14 +26,42 @@ source file
 |---|---|
 | Headers | `#include <iostream>` is required (it enables `cout`, `cin` and `endl`); 84 standard C and C++ headers are recognised, `#include` lines must come before any code, and `using namespace std;` is accepted. |
 | Main function | `int main() { ... }` or `int main(void)`. `void main()` is rejected (`'main' must return int`). Only variable declarations (globals) and other functions may appear outside `main`. |
-| Functions | `int add(int a, int b) { return a + b; }`, `void show(float v) { ... }`, called as `add(1, 2)` or `show(x);`. Recursion works. Each argument must fit its parameter, and `return` must match the function's type. |
-| Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `a[i] += 2;`, `a[i]++`, `cin >> a[i];`. One dimension, `int` index; `--run` reports an index out of bounds. |
-| Types | `int`, `float`, `double`, `bool`, `long`, `long long`, `short`, with `const`; several declarators per line: `int a = 1, b;` |
+| Functions (bonus) | `int add(int a, int b) { return a + b; }`, `void show(float v) { ... }`, called as `add(1, 2)` or `show(x);`. Recursion works. Each argument must fit its parameter, and `return` must match the function's type. |
+| Arrays (bonus) | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `a[i]++`, `cin >> a[i];`. One dimension, `int` index. |
+| Types | `int`, `float`, `bool`; one variable per declaration: `int a = 1;` |
 | Output and input | `cout << "sum = " << x << endl;`, `std::cout`, `cin >> a >> b;` |
-| Loops and branches | `for`, `do-while`, `switch` / `case` / `default`, `break`, `continue`, `return` |
-| Operators | `x += e`, `-=`, `*=`, `/=`, `x++`, `++x`, `x--`, `--x`, and the ternary `c ? a : b` |
+| Loops and branches (bonus) | `for`, `do-while`, `switch` / `case` / `default`, `break`, `continue`, `return` |
+| Operators | `+ - * / %`, `< > <= >= == !=`, `&& \|\| !`, unary `-`, and (bonus) `x++`, `++x`, `x--`, `--x` |
+
+Every bonus feature of manual section 14 is kept: arrays, functions, `for` / `do-while` / `switch-case`, unary operators with `++` / `--`, constant folding and dead code elimination (`--opt`), AST visualization with Graphviz (`--dot`), error recovery and the web interface.
 
 The full grammar, including the precedence table and the error-recovery rules, is in [`docs/grammar.md`](docs/grammar.md).
+
+## What was removed, and the consequences
+
+The compiler was trimmed to keep it small and easy to explain. Only features that are **not** marked by the manual's bonus section were removed (about 930 lines of source, most of them the assembly generator and the interpreter):
+
+| Removed | What you write instead | Consequence |
+|---|---|---|
+| Ternary `c ? a : b` | `if` / `else` | Choosing a value takes several lines. |
+| `+=`, `-=`, `*=`, `/=` (also on array elements) | `x = x + e` (`x++` still works) | Slightly longer code; C++ copied from a book or the web must be rewritten. |
+| `double`, `long`, `long long`, `short`, `const` | `float` and `int` | Real C++ programs that use these types are rejected. |
+| Several variables per declaration (`int a, b;`) | `int a; int b;` | Very common in textbook code, so such programs must be split into one declaration per line. |
+| x86 assembly (`--asm`, `-o`) | — | No machine code: the compiler stops at (optimized) TAC. This was beyond the manual's scope and not graded. |
+| TAC interpreter (`--run`) | — | Programs cannot be run, so their output cannot be seen and the TAC cannot be checked by executing it. `cin` appears as `read x` in the TAC. The website has no Output tab or input box for C++. Not graded either. |
+
+Using a removed operator gives one clear error, for example `'+=' is not supported in this language` or `'?' is not supported in this language`; `int a, b;` gives a syntax error at the `,`.
+
+**No bonus marks are lost:** every item of manual section 14 still works, and the required phases (lexer, parser, AST, symbol table, the six semantic rules, TAC) are unchanged.
+
+### Difficulties the change caused
+
+- **It touched every phase.** Each feature ran through the lexer, parser, AST, semantic analyzer and TAC generator, so removing one meant changing all of them consistently, without breaking the bonus features that share the same code (for example `a[i]++` and `a[i] += e` were built by the same helper).
+- **Clear error messages.** Without a special rule, a removed operator such as `?` would only cause a confusing syntax error. A lexer rule now reports each one in a single line.
+- **Tests had to be redone.** Tests that used `+=`, `?:`, `double` or `int a, b;` were rewritten, and the expected outputs regenerated (50 tests now, 51 before). The rewritten programs give exactly the same TAC as before.
+- **Weaker testing.** The tests used to check each program's real output with `--run`; now they compare the TAC text only, so a wrong-but-plausible TAC would not be caught by running it.
+- **The website had to change.** The C++ entry lost its Assembly and Output tabs and its input box, and the examples that showed program output now show TAC.
+- **The three compilers no longer match exactly.** The C and Java compilers still have `--run` and `--asm`, so the shared README, the report and the web interface explain where C++ differs.
 
 ## Requirements
 
@@ -56,10 +82,7 @@ Everything `make` generates (the parser and lexer sources, object files, `compil
 build/compiler.exe examples/headers_demo.cpp                # Three Address Code (the default)
 build/compiler.exe --all tests/valid/manual_sample_no_header.cpp   # every phase (the manual's sample)
 build/compiler.exe --manual --all examples/sample.cpp       # has an #include but no main: needs --manual
-build/compiler.exe --opt --run examples/floats.cpp          # several phases in one run
-echo "3 2.5" | build/compiler.exe --run program.cpp         # with input for cin
-build/compiler.exe -o build/out.s program.cpp               # write x86 assembly ...
-gcc build/out.s -o build/out.exe                            # ... and assemble it (MinGW)
+build/compiler.exe --tac --opt examples/floats.cpp          # several phases in one run
 python examples/demo_programs.py                            # build/demo.html: several programs, one tab per phase
 ```
 
@@ -72,10 +95,7 @@ python examples/demo_programs.py                            # build/demo.html: s
 | `--symtab` | the symbol table: name, type, scope, line |
 | `--tac` | Three Address Code (the default) |
 | `--opt` | optimized TAC (bonus) |
-| `--asm` | 32-bit x86 assembly, AT&T syntax (bonus) |
-| `--run` | runs the program with the TAC interpreter (bonus) |
-| `--all` | tokens, AST, symbol table, TAC, optimized TAC, assembly and the program's output |
-| `-o file` | writes the assembly to `file` |
+| `--all` | headers, tokens, AST, symbol table, TAC and optimized TAC |
 | `--allow-no-header` | does not require `#include <iostream>` |
 | `--allow-no-main` | does not require `int main()` |
 | `--manual` | both of the above |
@@ -83,7 +103,7 @@ python examples/demo_programs.py                            # build/demo.html: s
 
 Several phase options can be combined; each phase is printed under its own heading, such as `=== Three Address Code ===`.
 
-**Exit status:** `0` when the program compiled (and ran), `1` when it has errors or the file cannot be opened, `2` when `--run` stops with a runtime error.
+**Exit status:** `0` when the program compiled, `1` when it has errors or the file cannot be opened.
 
 ## Output of each phase
 
@@ -128,7 +148,7 @@ cout << count << " items x " << price << " = " << count * price << endl;
     outnl
 ```
 
-The int is converted to float explicitly (`(float) count`) before the multiplication. With the input `3 2.5`, `--run` prints `3 items x 2.5 = 7.5`. If `cin` cannot read a number, the variable keeps its value, as in C++.
+The int is converted to float explicitly (`(float) count`) before the multiplication.
 
 ## Error messages
 
@@ -138,8 +158,9 @@ Errors are printed as `<Kind> error [line N]: <description>`. Error recovery rep
 Lexical error [line 1]: missing required header: add '#include <iostream>' at the top of the file
 Lexical error [line 8]: invalid identifier '2count' (cannot start with a digit)
 Lexical error [line 9]: invalid character '$'
+Lexical error [line 8]: '+=' is not supported in this language
 
-Syntax error [line 8]: syntax error, unexpected KW_COUT, expecting ';' or ','
+Syntax error [line 8]: syntax error, unexpected KW_COUT, expecting ';'
 
 Semantic error [line 7]: redeclaration of 'x' in the same scope (first declared at line 6)
 Semantic error [line 8]: type mismatch: cannot initialize bool 'flag' with a value of type float
@@ -167,13 +188,10 @@ c++_compiler/
 │   ├── semantic/semantic.*        scope and type checking
 │   ├── tac/tac.*                  Three Address Code generation
 │   ├── optimizer/optimizer.*      bonus: constant folding and propagation, dead and unreachable code
-│   ├── codegen/codegen.*, assembly.*   bonus: TAC to 32-bit x86 assembly
-│   ├── interpreter/interpreter.*  bonus: runs the TAC (--run)
 │   └── common/                    types.h, diagnostics.* (error messages and counts)
 ├── examples/
 │   ├── sample.cpp                 the manual's sample program (section 5.5)
 │   ├── floats.cpp                 float arithmetic, int/float mixing, shadowing
-│   ├── cpp_extras.cpp             for, ++/--, compound assignment, cout
 │   ├── headers_demo.cpp           standard headers, using namespace std, endl
 │   └── demo_programs.py           writes build/demo.html
 └── tests/                         see Tests below
@@ -194,23 +212,22 @@ endfunc
 ```
 
 A `func` block is skipped when execution reaches it; its code only runs through a call.
-A call saves the called function's own variables, so recursion works with `--run` and in
-the `--asm` output.
+The functions are generated after `main`.
 
 ## Tests
 
 ```bash
-make test                          # build, then run all 51 tests
+make test                          # build, then run all 50 tests
 bash tests/run_tests.sh --update   # rewrite the .expected files after an intended change
 ```
 
-Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds the expected output of `--headers --tac --opt --run`. A test can set compiler flags on its first line (`// flags: --allow-no-header`) and give `cin` input near the top (`// stdin: 2 5`).
+Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds the expected output of `--headers --tac --opt`. A test can set compiler flags on its first line (`// flags: --allow-no-header`).
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 25 | arrays_functions, beginner_main, cin_float_bool, cpp_extras, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic_ternary, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, sample_manual, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
-| `lexical/` | 7 | bad_identifier, bad_string, include_after_code, invalid_char, missing_header, unknown_header, unterminated_comment |
+| `valid/` | 24 | arrays_functions, beginner_main, cin_float_bool, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, sample_manual, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
+| `lexical/` | 8 | bad_identifier, bad_string, include_after_code, invalid_char, missing_header, unknown_header, unsupported_features, unterminated_comment |
 | `syntax/` | 9 | bad_main, main_without_braces, main_without_type, missing_semicolon, no_main, statement_outside_main, two_mains, unbalanced, void_main |
-| `semantic/` | 10 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, redeclaration, scope_violation, ternary_error, type_mismatch, undeclared |
+| `semantic/` | 9 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, redeclaration, scope_violation, type_mismatch, undeclared |
 
-Current result: **51 passed, 0 failed**.
+Current result: **50 passed, 0 failed**.

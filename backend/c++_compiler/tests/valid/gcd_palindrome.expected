@@ -31,16 +31,17 @@ L3:
     copy = t7
     goto L3
 L4:
-    out num
     t8 = rev == num
     ifFalse t8 goto L5
-    outs " is"
+    out num
+    outs " is a palindrome"
+    outnl
     goto L6
 L5:
-    outs " is not"
-L6:
-    outs " a palindrome"
+    out num
+    outs " is not a palindrome"
     outnl
+L6:
     goto L7
 L7:
 === Optimized TAC ===
@@ -69,16 +70,14 @@ L3:
     copy = copy / 10
     goto L3
 L4:
-    out num
     t8 = rev == num
     ifFalse t8 goto L5
-    outs " is"
+    out num
+    outs " is a palindrome"
+    outnl
     goto L6
 L5:
-    outs " is not"
-L6:
-    outs " a palindrome"
+    out num
+    outs " is not a palindrome"
     outnl
-=== Program Output ===
-GCD = 12
-12321 is a palindrome
+L6:

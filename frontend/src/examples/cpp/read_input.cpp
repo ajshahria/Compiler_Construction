@@ -1,4 +1,4 @@
-// Reads two numbers with cin (the input box below holds them), then prints.
+// Reads two numbers with cin, then prints. See how cin becomes 'read' in the TAC.
 #include <iostream>
 using namespace std;
 

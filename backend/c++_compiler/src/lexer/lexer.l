@@ -86,10 +86,6 @@ LETTER  [A-Za-z_]
 "return"    { TOK(KW_RETURN); }
 "main"      { TOK(KW_MAIN); }
 "void"      { TOK(KW_VOID); }
-"const"     { TOK(KW_CONST); }
-"double"    { TOK(KW_DOUBLE); }
-"long"      { TOK(KW_LONG); }
-"short"     { TOK(KW_SHORT); }
 "cin"       { TOK(KW_CIN); }
 "std::cin"  { TOK(KW_CIN); }
 "cout"      { TOK(KW_COUT); }
@@ -139,10 +135,6 @@ LETTER  [A-Za-z_]
 ">>"    { TOK(SHR); }
 "++"    { TOK(INC); }
 "--"    { TOK(DEC); }
-"+="    { TOK(ADDEQ); }
-"-="    { TOK(SUBEQ); }
-"*="    { TOK(MULEQ); }
-"/="    { TOK(DIVEQ); }
 "<="    { TOK(LE); }
 ">="    { TOK(GE); }
 "=="    { TOK(EQ); }
@@ -150,7 +142,13 @@ LETTER  [A-Za-z_]
 "&&"    { TOK(AND); }
 "||"    { TOK(OR); }
 
-[+\-*/%<>=!(){};:,?\[\]]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
+[+\-*/%<>=!(){};:,\[\]]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
+
+"+="|"-="|"*="|"/="|"?"  {
+    /* C++ operators this compiler leaves out to stay small (+= and the ternary ?:) */
+    g_lastLexErrorLine = yylineno;
+    reportError(PH_LEXICAL, yylineno, std::string("'") + yytext + "' is not supported in this language");
+}
 
 "//".*              { /* single-line comment: discarded */ }
 "/*"                { commentStart = yylineno; BEGIN(BLOCKCOMMENT); }

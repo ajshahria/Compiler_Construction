@@ -325,10 +325,3 @@ func scale:
     t55 = x * t54
     return t55
     endfunc
-=== Program Output ===
-5! = 120
-fib(10) = 55
-average = 4.5
-1 2 3 5 7 9 
-17 11
-5 5 6

@@ -132,10 +132,6 @@ void CoutNode::print(std::ostream& os, int indent) const {
     for (size_t i = 0; i < items.size(); i++) {
         if (items[i].kind == 0) items[i].expr->print(os, indent + 1);
         else if (items[i].kind == 1) { pad(os, indent + 1); os << "Text \"" << items[i].text << "\"\n"; }
-        else if (items[i].kind == 3) {
-            pad(os, indent + 1); os << "TextChoice \"" << items[i].text << "\" or \"" << items[i].text2 << "\"\n";
-            items[i].expr->print(os, indent + 2);
-        }
         else { pad(os, indent + 1); os << "Endl\n"; }
     }
 }
@@ -157,14 +153,6 @@ void UnaryNode::print(std::ostream& os, int indent) const {
     pad(os, indent);
     os << "UnaryOp '" << op << "'\n";
     operand->print(os, indent + 1);
-}
-
-void TernaryNode::print(std::ostream& os, int indent) const {
-    pad(os, indent);
-    os << "Ternary '?:'\n";
-    cond->print(os, indent + 1);
-    a->print(os, indent + 1);
-    b->print(os, indent + 1);
 }
 
 void IntLitNode::print(std::ostream& os, int indent) const {
@@ -192,7 +180,7 @@ static const char* dotColour(const std::string& label) {
         std::make_pair("If", "#fce5cd"), std::make_pair("While", "#fce5cd"), std::make_pair("DoWhile", "#fce5cd"),
         std::make_pair("Switch", "#fce5cd"), std::make_pair("Case", "#fce5cd"), std::make_pair("Default:", "#fce5cd"),
         std::make_pair("Break", "#fce5cd"), std::make_pair("Continue", "#fce5cd"), std::make_pair("Return", "#fce5cd"),
-        std::make_pair("BinaryOp", "#fff2cc"), std::make_pair("UnaryOp", "#fff2cc"), std::make_pair("Ternary", "#fff2cc"),
+        std::make_pair("BinaryOp", "#fff2cc"), std::make_pair("UnaryOp", "#fff2cc"),
         std::make_pair("IntLit", "#ffffff"), std::make_pair("FloatLit", "#ffffff"), std::make_pair("BoolLit", "#ffffff"),
         std::make_pair("Ident", "#ffffff"), std::make_pair("ArrayIndex", "#ffffff"),
         std::make_pair("Call", "#ead1dc"), std::make_pair("Cout", "#ead1dc"), std::make_pair("Cin", "#ead1dc"),

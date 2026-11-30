@@ -1,4 +1,3 @@
-// stdin: 
 #include <iostream> // Includes the library for input and output operations
 
 int main() { // The main function where execution begins

@@ -198,17 +198,6 @@ static Type checkExpr(Node* n) {
         case NodeKind::Binary:
             t = checkBinary(static_cast<BinaryNode*>(n));
             break;
-        case NodeKind::Ternary: {
-            TernaryNode* q = static_cast<TernaryNode*>(n);
-            checkCondition(q->cond, "?:");
-            Type a = checkExpr(q->a), b = checkExpr(q->b);
-            if (a == TY_ERROR || b == TY_ERROR) break;
-            if (isNumeric(a) && isNumeric(b)) t = (a == TY_FLOAT || b == TY_FLOAT) ? TY_FLOAT : TY_INT;
-            else if (a == TY_BOOL && b == TY_BOOL) t = TY_BOOL;
-            else err(q->line, std::string("invalid operands to '?:': ") + typeName(a) + " and " + typeName(b) +
-                     " (both branches must have the same kind of type)");
-            break;
-        }
         default:
             break;
     }
@@ -423,7 +412,6 @@ static void checkStmt(Node* n) {
             checkIostream(c->line, "cout");
             for (size_t i = 0; i < c->items.size(); i++) {
                 if (c->items[i].kind == 0) checkExpr(c->items[i].expr);
-                else if (c->items[i].kind == 3) checkCondition(c->items[i].expr, "?:");
             }
             break;
         }

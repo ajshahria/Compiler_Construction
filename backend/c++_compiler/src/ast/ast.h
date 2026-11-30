@@ -11,7 +11,7 @@
 enum class NodeKind {
     Program, Block, DeclGroup, VarDecl, Assign, If, While, DoWhile, Break, Continue,
     Return, Switch, Print, Cout, Cin,
-    Binary, Unary, Ternary, IntLit, FloatLit, BoolLit, Ident,
+    Binary, Unary, IntLit, FloatLit, BoolLit, Ident,
     Index, Call, Function      // bonus: a[i], f(x, y), int f(int x) { ... }
 };
 
@@ -25,7 +25,7 @@ struct Node {
 };
 
 // Program and Block hold a list of statements. A Program is the global scope.
-// A DeclGroup ('int a, b;') and a switch-case body are statement lists WITHOUT their own scope.
+// A DeclGroup (a switch-case body) is a statement list WITHOUT its own scope.
 struct BlockNode : Node {
     std::vector<Node*> stmts;
     BlockNode(NodeKind k, int l) : Node(k, l) {}
@@ -112,10 +112,9 @@ struct PrintNode : Node {
 
 // 'cout << a << "text" << endl;'  One item per '<<'. Needs #include <iostream>.
 struct CoutItem {
-    int kind;           // 0 = expression, 1 = text, 2 = endl, 3 = (cond ? "text" : "text")
-    Node* expr;         // the value (kind 0) or the condition (kind 3)
-    std::string text;   // the text (kind 1) or the "true" text (kind 3)
-    std::string text2;  // the "false" text (kind 3)
+    int kind;           // 0 = expression, 1 = text, 2 = endl
+    Node* expr;         // the value (kind 0)
+    std::string text;   // the text (kind 1)
 };
 
 struct CoutNode : Node {
@@ -137,13 +136,6 @@ struct UnaryNode : Node {
     Node* operand;
     UnaryNode(const std::string& o, Node* e, int l)
         : Node(NodeKind::Unary, l), op(o), operand(e) {}
-    void print(std::ostream& os, int indent) const;
-};
-
-// cond ? a : b
-struct TernaryNode : Node {
-    Node *cond, *a, *b;
-    TernaryNode(Node* c, Node* x, Node* y, int l) : Node(NodeKind::Ternary, l), cond(c), a(x), b(y) {}
     void print(std::ostream& os, int indent) const;
 };
 

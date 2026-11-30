@@ -58,11 +58,10 @@ comments  → '//' … end of line   |   '/*' … '*/'     (discarded)
 stmt          → ... | do_stmt | for_stmt | return_stmt | main_def | switch_stmt
               | cout_stmt | cin_stmt | 'break' ';' | 'continue' ';'
 main_def      → 'int' 'main' '(' ')' block | 'int' 'main' '(' 'void' ')' block | 'void' 'main' '(' ')' block
-type          → 'int' | 'float' | 'double' | 'bool' | 'long' | 'long' 'long' | 'short'
-decl          → ['const'] type declarators ';'
-declarators   → declarator | declarators ',' declarator
+type          → 'int' | 'float' | 'bool'
+decl          → type declarator ';'           (one variable per declaration)
 declarator    → ID | ID '=' expr
-simple_assign → ID '=' expr | ID ('+=' | '-=' | '*=' | '/=') expr | ID '++' | ID '--' | '++' ID | '--' ID
+simple_assign → ID '=' expr | ID '++' | ID '--' | '++' ID | '--' ID
 assign_stmt   → simple_assign ';'
 do_stmt       → 'do' stmt 'while' '(' expr ')' ';'
 for_stmt      → 'for' '(' for_init ';' for_cond ';' for_step ')' stmt
@@ -78,12 +77,16 @@ cout_list     → cout_item | cout_list '<<' cout_item
 cout_item     → expr | STRING_LIT | 'endl'
 cin_stmt      → 'cin' '>>' cin_list ';'
 cin_list      → ID | cin_list '>>' ID
-expr          → ... | expr '?' expr ':' expr        (lowest precedence, right associative)
 ```
 
-`x += e`, `x++` and `++x` are rewritten into `x = x op e`; `for` becomes a `while` node that carries
+`x++` and `++x` are rewritten into `x = x + 1`; `for` becomes a `while` node that carries
 the update step, so `continue` runs the step. `cout`, `cin`, `break`, `continue`, `return` and `switch` are
 translated to labels and jumps in the Three Address Code.
+
+To keep the compiler small, it leaves out the ternary `?:`, the compound assignments
+`+= -= *= /=`, the types `double`/`long`/`short`/`const` and several variables in one
+declaration. `+=`, `-=`, `*=`, `/=` and `?` are reported as a lexical error, for example
+`'+=' is not supported in this language`.
 
 ## Error recovery
 
@@ -107,11 +110,10 @@ declarator    ::= ... | IDENTIFIER "[" INT_LIT "]"
                 | IDENTIFIER "[" INT_LIT "]" "=" "{" arg_list "}"
                 | IDENTIFIER "[" "]" "=" "{" arg_list "}"
 simple_assign ::= ... | IDENTIFIER "[" expr "]" "=" expr
-                | IDENTIFIER "[" expr "]" ("+=" | "-=" | "*=" | "/=") expr
                 | IDENTIFIER "[" expr "]" ("++" | "--")
 cin_list      ::= ... | IDENTIFIER "[" expr "]" | cin_list ">>" IDENTIFIER "[" expr "]"
 expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
 ```
 
-`a[i] += e` is rewritten to `a[i] = a[i] + e` in the parser, like `x += e`. Functions are
+`a[i]++` is rewritten to `a[i] = a[i] + 1` in the parser, like `x++`. Functions are
 generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no conflicts.

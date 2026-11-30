@@ -115,24 +115,6 @@ public:
             }
             case NodeKind::Call:
                 return call(static_cast<CallNode*>(n), n->type, true, *symbols);
-            case NodeKind::Ternary: {
-                // t = cond ? a : b   ==>   ifFalse cond goto Le; t = a; goto Lend; Le: t = b; Lend:
-                TernaryNode* q = static_cast<TernaryNode*>(n);
-                Operand c = expr(q->cond);
-                Operand res = newTemp(q->type);
-                std::string lElse = newLabel(), lEnd = newLabel();
-                emitIfFalse(c, lElse);
-                Operand a = expr(q->a);
-                if (q->type == TY_FLOAT) a = toFloat(a);
-                emitAssign(res, a);
-                emitGoto(lEnd);
-                emitLabel(lElse);
-                Operand b = expr(q->b);
-                if (q->type == TY_FLOAT) b = toFloat(b);
-                emitAssign(res, b);
-                emitLabel(lEnd);
-                return res;
-            }
             default: return Operand();
         }
     }
@@ -333,19 +315,6 @@ public:
                         i.op = Op::Out; i.a = v; i.ty = v.ty;
                     } else if (c->items[k].kind == 1) {
                         i.op = Op::OutStr; i.label = c->items[k].text;
-                    } else if (c->items[k].kind == 3) {
-                        // (c ? "a" : "b")  ==>  ifFalse c goto Le; outs "a"; goto Lend; Le: outs "b"; Lend:
-                        Operand cond = expr(c->items[k].expr);
-                        std::string lElse = newLabel(), lEnd = newLabel();
-                        emitIfFalse(cond, lElse);
-                        i.op = Op::OutStr; i.label = c->items[k].text;
-                        emit(i);
-                        emitGoto(lEnd);
-                        emitLabel(lElse);
-                        i.label = c->items[k].text2;
-                        emit(i);
-                        emitLabel(lEnd);
-                        continue;
                     } else {
                         i.op = Op::OutNl;
                     }

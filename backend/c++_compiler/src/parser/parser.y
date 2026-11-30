@@ -10,9 +10,8 @@
  * 'error }' skips to the end of a bad block.
  *
  * Shorthand is rewritten into core nodes right here in the parser:
- *   x += e  ->  x = x + e      x++ / ++x  ->  x = x + 1      for(i;c;s) b  ->  { i; while(c) b step s }
- *   int a, b = 2;  ->  a DeclGroup of single declarations      double/long/short  ->  float/int
- *   a[i] += e  ->  a[i] = a[i] + e
+ *   x++ / ++x  ->  x = x + 1      a[i]++  ->  a[i] = a[i] + 1      for(i;c;s) b  ->  { i; while(c) b step s }
+ * Kept minimal: no ?:, no += -= *= /=, no double/long/short/const, one variable per declaration.
  *
  * Bonus: one-dimensional arrays (int a[5]; int b[] = {1, 2}; a[i]) and functions
  * (int f(int x) { ... }, void g() { ... }, calls f(1) as expressions or statements).
@@ -45,12 +44,12 @@ static Node* registerMain(Node* body, int line, bool isVoid) {
     return body;
 }
 
-/* build  name = name <op> rhs  (used by +=, -=, ++ ...) */
+/* build  name = name <op> rhs  (used by ++ and --) */
 static Node* compound(const char* name, const char* op, Node* rhs, int line) {
     return new AssignNode(name, new BinaryNode(op, new IdentNode(name, line), rhs, line), line);
 }
 
-/* build  a[i] = a[i] <op> rhs  (a[i] += e, a[i]++ ...) */
+/* build  a[i] = a[i] <op> rhs  (a[i]++ and a[i]--) */
 static Node* compoundElement(const char* name, Node* index, const char* op, Node* rhs, int line) {
     return new AssignNode(name, new BinaryNode(op, new IndexNode(name, index, line), rhs, line), line, index);
 }
@@ -65,11 +64,10 @@ static Node* arrayDecl(char* name, long length, CallNode* values, int line) {
     return d;
 }
 
-/* give every declarator of 'int a, b = 2;' its type; a single declarator stays a plain VarDecl */
-static Node* finishDecl(Type t, BlockNode* group) {
-    for (size_t i = 0; i < group->stmts.size(); i++)
-        static_cast<VarDeclNode*>(group->stmts[i])->declType = t;
-    return group->stmts.size() == 1 ? group->stmts[0] : group;
+/* give the declarator of 'int a = 2;' its type */
+static Node* finishDecl(Type t, Node* decl) {
+    static_cast<VarDeclNode*>(decl)->declType = t;
+    return decl;
 }
 %}
 
@@ -96,8 +94,8 @@ static Node* finishDecl(Type t, BlockNode* group) {
 
 %token KW_INT KW_FLOAT KW_BOOL KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
 %token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
-%token KW_MAIN KW_VOID KW_CONST KW_DOUBLE KW_LONG KW_SHORT
-%token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC ADDEQ SUBEQ MULEQ DIVEQ
+%token KW_MAIN KW_VOID
+%token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
 %token <ival> INT_LIT
 %token <fval> FLOAT_LIT
 %token <sval> IDENTIFIER STRING_LIT
@@ -108,7 +106,7 @@ static Node* finishDecl(Type t, BlockNode* group) {
 %type <node>  stmt decl declarator assign_stmt simple_assign if_stmt while_stmt do_stmt for_stmt
 %type <node>  print_stmt return_stmt main_def expr block
 %type <node>  for_init for_cond for_step
-%type <block> stmt_list program declarators
+%type <block> stmt_list program
 %type <coutn> cout_stmt cout_list
 %type <cinn>  cin_stmt cin_list
 %type <swn>   switch_stmt case_list
@@ -118,7 +116,6 @@ static Node* finishDecl(Type t, BlockNode* group) {
 
 %nonassoc LOWER_THAN_ELSE
 %nonassoc KW_ELSE
-%right '?' ':'
 %left OR
 %left AND
 %left EQ NE
@@ -215,21 +212,11 @@ arg_list
 type
     : KW_INT                    { $$ = TY_INT; }
     | KW_FLOAT                  { $$ = TY_FLOAT; }
-    | KW_DOUBLE                 { $$ = TY_FLOAT; }
     | KW_BOOL                   { $$ = TY_BOOL; }
-    | KW_LONG                   { $$ = TY_INT; }
-    | KW_LONG KW_LONG           { $$ = TY_INT; }
-    | KW_SHORT                  { $$ = TY_INT; }
     ;
 
 decl
-    : type declarators ';'              { $$ = finishDecl($1, $2); }
-    | KW_CONST type declarators ';'     { $$ = finishDecl($2, $3); }
-    ;
-
-declarators
-    : declarator                { $$ = new BlockNode(NodeKind::DeclGroup, @1.first_line); $$->stmts.push_back($1); }
-    | declarators ',' declarator { $1->stmts.push_back($3); $$ = $1; }
+    : type declarator ';'       { $$ = finishDecl($1, $2); }
     ;
 
 declarator
@@ -247,20 +234,12 @@ assign_stmt
 /* an assignment without its ';' (also used inside for(...)) */
 simple_assign
     : IDENTIFIER '=' expr       { $$ = new AssignNode($1, $3, @1.first_line); free($1); }
-    | IDENTIFIER ADDEQ expr     { $$ = compound($1, "+", $3, @1.first_line); free($1); }
-    | IDENTIFIER SUBEQ expr     { $$ = compound($1, "-", $3, @1.first_line); free($1); }
-    | IDENTIFIER MULEQ expr     { $$ = compound($1, "*", $3, @1.first_line); free($1); }
-    | IDENTIFIER DIVEQ expr     { $$ = compound($1, "/", $3, @1.first_line); free($1); }
     | IDENTIFIER INC            { $$ = compound($1, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
     | IDENTIFIER DEC            { $$ = compound($1, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
     | INC IDENTIFIER            { $$ = compound($2, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($2); }
     | DEC IDENTIFIER            { $$ = compound($2, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($2); }
     /* array elements (bonus) */
     | IDENTIFIER '[' expr ']' '=' expr   { $$ = new AssignNode($1, $6, @1.first_line, $3); free($1); }
-    | IDENTIFIER '[' expr ']' ADDEQ expr { $$ = compoundElement($1, $3, "+", $6, @1.first_line); free($1); }
-    | IDENTIFIER '[' expr ']' SUBEQ expr { $$ = compoundElement($1, $3, "-", $6, @1.first_line); free($1); }
-    | IDENTIFIER '[' expr ']' MULEQ expr { $$ = compoundElement($1, $3, "*", $6, @1.first_line); free($1); }
-    | IDENTIFIER '[' expr ']' DIVEQ expr { $$ = compoundElement($1, $3, "/", $6, @1.first_line); free($1); }
     | IDENTIFIER '[' expr ']' INC        { $$ = compoundElement($1, $3, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
     | IDENTIFIER '[' expr ']' DEC        { $$ = compoundElement($1, $3, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
     ;
@@ -357,13 +336,6 @@ cout_list
     | KW_ENDL
         { $$ = new CoutNode(@1.first_line);
           CoutItem it; it.kind = 2; it.expr = NULL; $$->items.push_back(it); }
-    | '(' expr '?' STRING_LIT ':' STRING_LIT ')'
-        { $$ = new CoutNode(@1.first_line);
-          CoutItem it; it.kind = 3; it.expr = $2; it.text = $4; it.text2 = $6;
-          $$->items.push_back(it); free($4); free($6); }
-    | cout_list SHL '(' expr '?' STRING_LIT ':' STRING_LIT ')'
-        { CoutItem it; it.kind = 3; it.expr = $4; it.text = $6; it.text2 = $8;
-          $1->items.push_back(it); free($6); free($8); $$ = $1; }
     | cout_list SHL expr
         { CoutItem it; it.kind = 0; it.expr = $3; $1->items.push_back(it); $$ = $1; }
     | cout_list SHL STRING_LIT
@@ -386,8 +358,7 @@ cin_list
     ;
 
 expr
-    : expr '?' expr ':' expr    { $$ = new TernaryNode($1, $3, $5, @2.first_line); }
-    | expr OR expr              { $$ = new BinaryNode("||", $1, $3, @2.first_line); }
+    : expr OR expr              { $$ = new BinaryNode("||", $1, $3, @2.first_line); }
     | expr AND expr             { $$ = new BinaryNode("&&", $1, $3, @2.first_line); }
     | expr EQ expr              { $$ = new BinaryNode("==", $1, $3, @2.first_line); }
     | expr NE expr              { $$ = new BinaryNode("!=", $1, $3, @2.first_line); }
