@@ -9,8 +9,12 @@
  * Error recovery: 'error ;' skips to the end of a bad statement,
  * 'error }' skips to the end of a bad block.
  *
- * A for loop is rewritten into core nodes right here in the parser:
- *   for (i; c; s) b  ->  { i; while (c) b  step s }
+ * Shorthand is rewritten into core nodes right here in the parser:
+ *   x++ / ++x  ->  x = x + 1      a[i]++  ->  a[i] = a[i] + 1      for(i;c;s) b  ->  { i; while(c) b step s }
+ * Kept minimal: no ?:, no += -= *= /=, no double/long/short/const, one variable per declaration.
+ *
+ * Bonus: one-dimensional arrays (int a[5]; int b[] = {1, 2}; a[i]) and functions
+ * (int f(int x) { ... }, void g() { ... }, calls f(1) as expressions or statements).
  */
 %{
 #include <cstdio>
@@ -39,6 +43,32 @@ static Node* registerMain(Node* body, int line, bool isVoid) {
     if (isVoid && !g_mainVoidLine) g_mainVoidLine = line;
     return body;
 }
+
+/* build  name = name <op> rhs  (used by ++ and --) */
+static Node* compound(const char* name, const char* op, Node* rhs, int line) {
+    return new AssignNode(name, new BinaryNode(op, new IdentNode(name, line), rhs, line), line);
+}
+
+/* build  a[i] = a[i] <op> rhs  (a[i]++ and a[i]--) */
+static Node* compoundElement(const char* name, Node* index, const char* op, Node* rhs, int line) {
+    return new AssignNode(name, new BinaryNode(op, new IndexNode(name, index, line), rhs, line), line, index);
+}
+
+/* an array declarator: name[length] = { values } (length 0: taken from the values) */
+static Node* arrayDecl(char* name, long length, CallNode* values, int line) {
+    VarDeclNode* d = new VarDeclNode(TY_ERROR, name, NULL, line);
+    if (values) { d->initList = values->args; delete values; }
+    d->length = length > 0 ? length : (long)d->initList.size();
+    if (d->length <= 0) d->length = -1;          /* reported by the semantic analyzer */
+    free(name);
+    return d;
+}
+
+/* give the declarator of 'int a = 2;' its type */
+static Node* finishDecl(Type t, Node* decl) {
+    static_cast<VarDeclNode*>(decl)->declType = t;
+    return decl;
+}
 %}
 
 %error-verbose
@@ -57,23 +87,32 @@ static Node* registerMain(Node* body, int line, bool isVoid) {
     BlockNode*  block;
     CoutNode*   coutn;
     CinNode*    cinn;
+    SwitchNode* swn;
+    CallNode*   args;       /* a list of expressions (call arguments, array values) */
+    FunctionNode* func;     /* a list of parameters */
 }
 
 %token KW_INT KW_FLOAT KW_BOOL KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
-%token KW_FOR KW_BREAK KW_CONTINUE KW_RETURN KW_MAIN KW_VOID
-%token KW_COUT KW_CIN KW_ENDL SHL SHR
+%token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
+%token KW_MAIN KW_VOID
+%token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
 %token <ival> INT_LIT
 %token <fval> FLOAT_LIT
 %token <sval> IDENTIFIER STRING_LIT
 %token LE GE EQ NE AND OR
 
 %type <tval>  type
-%type <node>  stmt decl assign_stmt simple_assign if_stmt while_stmt for_stmt
+%type <ival>  case_value
+%type <node>  stmt decl declarator assign_stmt simple_assign if_stmt while_stmt do_stmt for_stmt
 %type <node>  print_stmt return_stmt main_def expr block
 %type <node>  for_init for_cond for_step
 %type <block> stmt_list program
 %type <coutn> cout_stmt cout_list
 %type <cinn>  cin_stmt cin_list
+%type <swn>   switch_stmt case_list
+%type <node>  function_def call_stmt
+%type <args>  call_args arg_list
+%type <func>  params param_list
 
 %nonassoc LOWER_THAN_ELSE
 %nonassoc KW_ELSE
@@ -101,13 +140,17 @@ stmt
     | assign_stmt
     | if_stmt
     | while_stmt
+    | do_stmt
     | for_stmt
     | print_stmt
     | return_stmt
     | main_def
+    | function_def
+    | call_stmt
     | block
     | cout_stmt                 { $$ = $1; }
     | cin_stmt                  { $$ = $1; }
+    | switch_stmt               { $$ = $1; }
     | KW_BREAK ';'              { $$ = new JumpNode(NodeKind::Break, @1.first_line); }
     | KW_CONTINUE ';'           { $$ = new JumpNode(NodeKind::Continue, @1.first_line); }
     | ';'                       { $$ = new BlockNode(NodeKind::Block, @1.first_line); }
@@ -129,6 +172,43 @@ main_def
           $$ = registerMain($4, @1.first_line, false); }
     ;
 
+/* int f(int a, float b) { ... }   void g() { ... }  (bonus) */
+function_def
+    : type IDENTIFIER '(' params ')' block
+        { $4->retType = $1; $4->name = $2; $4->body = static_cast<BlockNode*>($6); $4->line = @2.first_line; $$ = $4; free($2); }
+    | KW_VOID IDENTIFIER '(' params ')' block
+        { $4->retType = TY_VOID; $4->name = $2; $4->body = static_cast<BlockNode*>($6); $4->line = @2.first_line; $$ = $4; free($2); }
+    ;
+
+params
+    : /* empty */               { $$ = new FunctionNode(TY_VOID, "", NULL, yylineno); }
+    | KW_VOID                   { $$ = new FunctionNode(TY_VOID, "", NULL, yylineno); }
+    | param_list                { $$ = $1; }
+    ;
+
+param_list
+    : type IDENTIFIER
+        { $$ = new FunctionNode(TY_VOID, "", NULL, @2.first_line);
+          Param p; p.type = $1; p.name = $2; p.line = @2.first_line; $$->params.push_back(p); free($2); }
+    | param_list ',' type IDENTIFIER
+        { Param p; p.type = $3; p.name = $4; p.line = @4.first_line; $1->params.push_back(p); free($4); $$ = $1; }
+    ;
+
+/* f(a, b);  a call whose value is not used (bonus) */
+call_stmt
+    : IDENTIFIER '(' call_args ')' ';'   { $3->name = $1; $3->line = @1.first_line; $$ = $3; free($1); }
+    ;
+
+call_args
+    : /* empty */               { $$ = new CallNode("", yylineno); }
+    | arg_list                  { $$ = $1; }
+    ;
+
+arg_list
+    : expr                      { $$ = new CallNode("", @1.first_line); $$->args.push_back($1); }
+    | arg_list ',' expr         { $1->args.push_back($3); $$ = $1; }
+    ;
+
 type
     : KW_INT                    { $$ = TY_INT; }
     | KW_FLOAT                  { $$ = TY_FLOAT; }
@@ -136,8 +216,15 @@ type
     ;
 
 decl
-    : type IDENTIFIER ';'           { $$ = new VarDeclNode($1, $2, NULL, @2.first_line); free($2); }
-    | type IDENTIFIER '=' expr ';'  { $$ = new VarDeclNode($1, $2, $4, @2.first_line); free($2); }
+    : type declarator ';'       { $$ = finishDecl($1, $2); }
+    ;
+
+declarator
+    : IDENTIFIER                { $$ = new VarDeclNode(TY_ERROR, $1, NULL, @1.first_line); free($1); }
+    | IDENTIFIER '=' expr       { $$ = new VarDeclNode(TY_ERROR, $1, $3, @1.first_line); free($1); }
+    | IDENTIFIER '[' INT_LIT ']'                        { $$ = arrayDecl($1, $3 > 0 ? $3 : -1, NULL, @1.first_line); }
+    | IDENTIFIER '[' INT_LIT ']' '=' '{' arg_list '}'   { $$ = arrayDecl($1, $3 > 0 ? $3 : -1, $7, @1.first_line); }
+    | IDENTIFIER '[' ']' '=' '{' arg_list '}'           { $$ = arrayDecl($1, 0, $6, @1.first_line); }
     ;
 
 assign_stmt
@@ -147,6 +234,14 @@ assign_stmt
 /* an assignment without its ';' (also used inside for(...)) */
 simple_assign
     : IDENTIFIER '=' expr       { $$ = new AssignNode($1, $3, @1.first_line); free($1); }
+    | IDENTIFIER INC            { $$ = compound($1, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
+    | IDENTIFIER DEC            { $$ = compound($1, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
+    | INC IDENTIFIER            { $$ = compound($2, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($2); }
+    | DEC IDENTIFIER            { $$ = compound($2, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($2); }
+    /* array elements (bonus) */
+    | IDENTIFIER '[' expr ']' '=' expr   { $$ = new AssignNode($1, $6, @1.first_line, $3); free($1); }
+    | IDENTIFIER '[' expr ']' INC        { $$ = compoundElement($1, $3, "+", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
+    | IDENTIFIER '[' expr ']' DEC        { $$ = compoundElement($1, $3, "-", new IntLitNode(1, @1.first_line), @1.first_line); free($1); }
     ;
 
 if_stmt
@@ -158,6 +253,10 @@ if_stmt
 
 while_stmt
     : KW_WHILE '(' expr ')' stmt  { $$ = new WhileNode($3, $5, @1.first_line); }
+    ;
+
+do_stmt
+    : KW_DO stmt KW_WHILE '(' expr ')' ';'  { $$ = new DoWhileNode($2, $5, @1.first_line); }
     ;
 
 /* for (init; cond; step) body  ==>  { init; while (cond) body  [step runs after body / on continue] } */
@@ -185,6 +284,32 @@ for_cond
 for_step
     : /* empty */                   { $$ = NULL; }
     | simple_assign                 { $$ = $1; }
+    ;
+
+switch_stmt
+    : KW_SWITCH '(' expr ')' '{' case_list '}'
+        { $6->expr = $3; $6->line = @1.first_line; $$ = $6; }
+    ;
+
+case_list
+    : /* empty */               { $$ = new SwitchNode(NULL, yylineno); }
+    | case_list KW_CASE case_value ':' stmt_list
+        {
+            SwitchCase c; c.isDefault = false; c.value = $3; c.line = @2.first_line;
+            $5->kind = NodeKind::DeclGroup; c.body = $5;
+            $1->cases.push_back(c); $$ = $1;
+        }
+    | case_list KW_DEFAULT ':' stmt_list
+        {
+            SwitchCase c; c.isDefault = true; c.value = 0; c.line = @2.first_line;
+            $4->kind = NodeKind::DeclGroup; c.body = $4;
+            $1->cases.push_back(c); $$ = $1;
+        }
+    ;
+
+case_value
+    : INT_LIT                   { $$ = $1; }
+    | '-' INT_LIT               { $$ = -$2; }
     ;
 
 print_stmt
@@ -226,7 +351,10 @@ cin_stmt
 
 cin_list
     : IDENTIFIER                { $$ = new CinNode(@1.first_line); $$->vars.push_back(new IdentNode($1, @1.first_line)); free($1); }
+    | IDENTIFIER '[' expr ']'   { $$ = new CinNode(@1.first_line); $$->vars.push_back(new IndexNode($1, $3, @1.first_line)); free($1); }
     | cin_list SHR IDENTIFIER   { $1->vars.push_back(new IdentNode($3, @3.first_line)); free($3); $$ = $1; }
+    | cin_list SHR IDENTIFIER '[' expr ']'
+                                { $1->vars.push_back(new IndexNode($3, $5, @3.first_line)); free($3); $$ = $1; }
     ;
 
 expr
@@ -251,6 +379,9 @@ expr
     | KW_TRUE                   { $$ = new BoolLitNode(true, @1.first_line); }
     | KW_FALSE                  { $$ = new BoolLitNode(false, @1.first_line); }
     | IDENTIFIER                { $$ = new IdentNode($1, @1.first_line); free($1); }
+    | IDENTIFIER '[' expr ']'   { $$ = new IndexNode($1, $3, @1.first_line); free($1); }
+    | IDENTIFIER '(' call_args ')'
+                                { $3->name = $1; $3->line = @1.first_line; $$ = $3; free($1); }
     ;
 
 %%

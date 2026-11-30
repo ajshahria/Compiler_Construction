@@ -77,6 +77,10 @@ LETTER  [A-Za-z_]
 "true"      { TOK(KW_TRUE); }
 "false"     { TOK(KW_FALSE); }
 "for"       { TOK(KW_FOR); }
+"do"        { TOK(KW_DO); }
+"switch"    { TOK(KW_SWITCH); }
+"case"      { TOK(KW_CASE); }
+"default"   { TOK(KW_DEFAULT); }
 "break"     { TOK(KW_BREAK); }
 "continue"  { TOK(KW_CONTINUE); }
 "return"    { TOK(KW_RETURN); }
@@ -129,6 +133,8 @@ LETTER  [A-Za-z_]
 
 "<<"    { TOK(SHL); }
 ">>"    { TOK(SHR); }
+"++"    { TOK(INC); }
+"--"    { TOK(DEC); }
 "<="    { TOK(LE); }
 ">="    { TOK(GE); }
 "=="    { TOK(EQ); }
@@ -136,10 +142,10 @@ LETTER  [A-Za-z_]
 "&&"    { TOK(AND); }
 "||"    { TOK(OR); }
 
-[+\-*/%<>=!(){};]  { return tok(yytext[0], yytext); }
+[+\-*/%<>=!(){};:,\[\]]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
 
-"++"|"--"|"+="|"-="|"*="|"/="|[\[\]?:,]  {
-    /* C++ operators this minimal language leaves out (arrays, ?:, ++, +=, int a, b;) */
+"+="|"-="|"*="|"/="|"?"  {
+    /* C++ operators this compiler leaves out to stay small (+= and the ternary ?:) */
     g_lastLexErrorLine = yylineno;
     reportError(PH_LEXICAL, yylineno, std::string("'") + yytext + "' is not supported in this language");
 }

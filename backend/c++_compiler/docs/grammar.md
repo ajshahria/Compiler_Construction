@@ -52,21 +52,25 @@ STRING_LIT → "..." | '.'      with the escapes \n \t \r \0 \\ \" \'    (only a
 comments  → '//' … end of line   |   '/*' … '*/'     (discarded)
 ```
 
-The C++ operators this language leaves out (`++ -- += -= *= /= [ ] ? : ,`) are reported as a
-lexical error, for example `'++' is not supported in this language`.
-
 ## C++ syntax on top of the core
 
 ```
-stmt          → ... | for_stmt | return_stmt | main_def | cout_stmt | cin_stmt
-              | 'break' ';' | 'continue' ';'
+stmt          → ... | do_stmt | for_stmt | return_stmt | main_def | switch_stmt
+              | cout_stmt | cin_stmt | 'break' ';' | 'continue' ';'
 main_def      → 'int' 'main' '(' ')' block | 'int' 'main' '(' 'void' ')' block | 'void' 'main' '(' ')' block
-simple_assign → ID '=' expr
+type          → 'int' | 'float' | 'bool'
+decl          → type declarator ';'           (one variable per declaration)
+declarator    → ID | ID '=' expr
+simple_assign → ID '=' expr | ID '++' | ID '--' | '++' ID | '--' ID
 assign_stmt   → simple_assign ';'
+do_stmt       → 'do' stmt 'while' '(' expr ')' ';'
 for_stmt      → 'for' '(' for_init ';' for_cond ';' for_step ')' stmt
 for_init      → ε | simple_assign | type ID '=' expr
 for_cond      → ε | expr                 (ε means true)
 for_step      → ε | simple_assign
+switch_stmt   → 'switch' '(' expr ')' '{' case_list '}'
+case_list     → ε | case_list 'case' case_value ':' stmt_list | case_list 'default' ':' stmt_list
+case_value    → INT_LIT | '-' INT_LIT
 return_stmt   → 'return' ';' | 'return' expr ';'
 cout_stmt     → 'cout' '<<' cout_list ';'
 cout_list     → cout_item | cout_list '<<' cout_item
@@ -75,13 +79,41 @@ cin_stmt      → 'cin' '>>' cin_list ';'
 cin_list      → ID | cin_list '>>' ID
 ```
 
-`void main()` is parsed so that it can be rejected with a clear message (`'main' must return int`).
-`for` becomes a `while` node that carries the update step, so `continue` runs the step. `cout`,
-`cin`, `break`, `continue` and `return` are translated to labels and jumps in the Three Address Code.
+`x++` and `++x` are rewritten into `x = x + 1`; `for` becomes a `while` node that carries
+the update step, so `continue` runs the step. `cout`, `cin`, `break`, `continue`, `return` and `switch` are
+translated to labels and jumps in the Three Address Code.
+
+To keep the compiler small, it leaves out the ternary `?:`, the compound assignments
+`+= -= *= /=`, the types `double`/`long`/`short`/`const` and several variables in one
+declaration. `+=`, `-=`, `*=`, `/=` and `?` are reported as a lexical error, for example
+`'+=' is not supported in this language`.
 
 ## Error recovery
 
 `stmt → error ';'` skips to the end of a broken statement and `block → '{' stmt_list error '}'`
 skips to the end of a broken block, so several syntax errors can be reported in one run.
 
-The grammar has no conflicts.
+## Arrays and functions (bonus, manual section 14)
+
+These productions extend the grammar above (`src/parser/parser.y`):
+
+```bnf
+stmt          ::= ... | function_def | call_stmt
+function_def  ::= type IDENTIFIER "(" params ")" block
+                | "void" IDENTIFIER "(" params ")" block
+params        ::= ε | "void" | param_list
+param_list    ::= type IDENTIFIER | param_list "," type IDENTIFIER
+call_stmt     ::= IDENTIFIER "(" call_args ")" ";"
+call_args     ::= ε | arg_list
+arg_list      ::= expr | arg_list "," expr
+declarator    ::= ... | IDENTIFIER "[" INT_LIT "]"
+                | IDENTIFIER "[" INT_LIT "]" "=" "{" arg_list "}"
+                | IDENTIFIER "[" "]" "=" "{" arg_list "}"
+simple_assign ::= ... | IDENTIFIER "[" expr "]" "=" expr
+                | IDENTIFIER "[" expr "]" ("++" | "--")
+cin_list      ::= ... | IDENTIFIER "[" expr "]" | cin_list ">>" IDENTIFIER "[" expr "]"
+expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
+```
+
+`a[i]++` is rewritten to `a[i] = a[i] + 1` in the parser, like `x++`. Functions are
+generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no conflicts.

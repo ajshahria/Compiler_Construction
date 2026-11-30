@@ -130,41 +130,39 @@ Each compiler's complete grammar, including its real-language form and the bonus
 
 ### 3.4 Bonus features (manual section 14)
 
-The C and Java compilers implement every optional feature of section 14. The C++ compiler was kept deliberately minimal: it keeps `for`, the optimizer and error recovery, and leaves out arrays, functions, `do-while`, `switch`, `++`/`--` and `--dot`.
+Every optional feature of section 14 is implemented in all three compilers:
 
 | Feature | C | C++ | Java |
 |---|---|---|---|
-| Arrays | `int a[5];` `int b[] = {1, 2};` | — | `int[] a = new int[5];` `a.length` |
-| Functions, calls, parameters, `return` | `int f(int x) { ... }`, recursion | — | `static int f(int x) { ... }`, recursion |
-| `for`, `do-while`, `switch-case` | ✅ | `for` only | ✅ |
-| Unary operators, `++` / `--` | ✅ (also `+= -= *= /= %=`) | unary `-` and `!` only | ✅ |
+| Arrays | `int a[5];` `int b[] = {1, 2};` | `int a[5];` `cin >> a[i];` | `int[] a = new int[5];` `a.length` |
+| Functions, calls, parameters, `return` | `int f(int x) { ... }`, recursion | `int f(int x) { ... }`, recursion | `static int f(int x) { ... }`, recursion |
+| `for`, `do-while`, `switch-case` | ✅ | ✅ | ✅ |
+| Unary operators, `++` / `--` | ✅ (also `+= -= *= /= %=`) | ✅ | ✅ |
 | Constant folding, dead code elimination | `--opt` | `--opt` | `--opt` |
-| AST visualization with Graphviz | `--dot` | — | `--dot` |
+| AST visualization with Graphviz | `--dot` | `--dot` | `--dot` |
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | one web IDE for all three | | |
 
 The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), and, in the C and Java compilers, a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
 
-### 3.5 The minimal C++ compiler: what was removed
+### 3.5 Keeping the C++ compiler small: what was removed
 
-After the rest of the project was finished, the C++ compiler was cut down to a minimal version, to keep it small and easy to explain (about 1,750 lines of source were removed). It still meets every required check of sections 4 and 5. The C and Java compilers keep every feature.
+After the rest of the project was finished, the C++ compiler was trimmed to keep it small and easy to explain (about 930 lines of source were removed, most of them the assembly generator and the interpreter). Only features that the manual does not award as bonuses were removed, so every item of section 14 above still works, as does every required check of sections 4 and 5.
 
 **Removed** from the C++ compiler:
 
-- functions, parameters, calls and recursion; `return` is now only allowed in `main`;
-- arrays;
-- `switch-case` and `do-while` (`for`, `break` and `continue` remain);
-- the ternary `?:`, `++` / `--`, and `+= -= *= /=` (write `i = i + 1` instead);
+- the ternary `?:`;
+- the compound assignments `+= -= *= /=` (write `x = x + e`; `x++` still works);
 - the types `double`, `long`, `long long`, `short` and `const`, and several variables in one declaration (`int a, b;`);
-- the bonus phases `--asm` (x86 assembly), `--run` (the TAC interpreter) and `--dot` (Graphviz); `--opt` remains.
+- the phases `--asm` (x86 assembly) and `--run` (the TAC interpreter), which are beyond the manual's scope.
 
 **Consequences:**
 
-- The C++ compiler no longer meets the section 14 bonuses for arrays, functions, `do-while`, `switch-case` and Graphviz AST visualization; the C and Java compilers still do.
-- Many ordinary C++ programs (with `i++`, `int a, b;` or `double`) are rejected until they are rewritten. Each removed operator gives one clear error, for example `'++' is not supported in this language`.
+- No bonus marks are lost: arrays, functions, `do-while`, `switch-case`, `++`/`--`, `--opt`, `--dot`, error recovery and the web interface all still work in C++.
+- Some ordinary C++ programs (with `+=`, `?:`, `double` or `int a, b;`) are rejected until they are rewritten. Each removed operator gives one clear error, for example `'+=' is not supported in this language`.
 - C++ programs can no longer be run: the website shows no Output tab or input box for C++, and the TAC can no longer be checked by executing it.
-- The C++ test suite went from 51 to 46 tests: 6 tests of removed features were deleted, 12 were rewritten (their TAC is unchanged) and one test of the new error message was added. The tests now compare the TAC only.
-- Because every feature ran through every phase, the change touched the lexer, parser, AST, symbol table, semantic analyzer, TAC generator and optimizer, as well as the website, the READMEs and this report.
+- The C++ test suite now has 50 tests (51 before): tests that used the removed syntax were rewritten (their TAC is unchanged), and a test of the new error message was added. The tests now compare the TAC only.
+- The change touched the lexer, parser, AST, semantic analyzer and TAC generator, as well as the website, the READMEs and this report.
 
 ## 4. Compiler Architecture
 
@@ -211,7 +209,7 @@ After the rest of the project was finished, the C++ compiler was cut down to a m
 - **The parser builds the AST bottom-up.** Each grammar rule's action creates a node from the nodes of its right-hand side, so when the start symbol is reduced the whole tree is complete. The driver receives the root.
 - **The semantic analyzer walks the AST** once, depth-first. It opens and closes scopes in the symbol table as it enters and leaves blocks, writes a type into every expression node, and writes a unique TAC name into every variable reference.
 - **The TAC generator walks the annotated AST** and only runs if no lexical, syntax or semantic error was found. It relies on two things the earlier phases guarantee: the tree's shape already reflects operator precedence, and every name has been resolved to a unique variable.
-- **The driver** (`src/main.c` or `src/main.cpp`) runs the phases in order and stops after the first phase that reports errors. Options print the output of a single phase: `--tokens`, `--ast`, `--dot`, `--symtab`, `--tac` (the default), and the bonus `--opt`, `--run`, `--asm` (`--dot`, `--run` and `--asm` in C and Java only), or `--all` for every phase. The exit status is 0 for a correct program and 1 for a program with errors.
+- **The driver** (`src/main.c` or `src/main.cpp`) runs the phases in order and stops after the first phase that reports errors. Options print the output of a single phase: `--tokens`, `--ast`, `--dot`, `--symtab`, `--tac` (the default), and the bonus `--opt`, `--run`, `--asm` (`--run` and `--asm` in C and Java only), or `--all` for every phase. The exit status is 0 for a correct program and 1 for a program with errors.
 - **The web interface** (`server/`, `frontend/`) is a FastAPI server that runs a compiler once per phase and a React editor that shows each phase in its own tab, draws the AST as a tree, and underlines errors on their line.
 
 **[Screenshot]** the web interface with the TAC tab open on the manual's sample program.
@@ -577,21 +575,21 @@ Each compiler has a `tests/` folder with the four categories required by section
 
 | Category | C | C++ | Java | What the tests demonstrate |
 |---|---|---|---|---|
-| `valid/` | 23 | 21 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
+| `valid/` | 23 | 24 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
 | `lexical/` | 5 | 8 | 5 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, broken `for` / `do-while`, a misplaced or missing `main`, several errors in one file |
-| `semantic/` | 14 | 8 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
-| **Total** | **46** | **46** | **43** | |
+| `semantic/` | 14 | 9 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
+| **Total** | **46** | **50** | **43** | |
 
 ### 12.2 Results
 
 ```sh
 make -C backend/c-compiler test        # 46 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 46  Failed: 0
+make -C backend/c++_compiler test      # Passed: 50  Failed: 0
 make -C backend/javacompiler test      # 43 passed, 0 failed
 ```
 
-All 135 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
+All 139 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
 
 ### 12.3 Required test categories (section 15)
 
@@ -620,7 +618,7 @@ Building three compilers for one language made the structure of a compiler front
 
 We learned that rejecting invalid programs well takes as much care as compiling valid ones: reporting the right line, the right category and the real cause, and not burying one mistake under a pile of follow-on errors. Error recovery in the parser and the `error` type in the semantic analyzer were small changes with a large effect on the quality of the messages.
 
-Comparing the three implementations also showed which parts of a compiler depend on the source language and which do not. Supporting C, C++ or Java syntax changed only the lexer, the top of the grammar and a few semantic rules; the AST, symbol table and TAC generator work the same way in all three. Adding arrays, functions and recursion to the C and Java compilers showed how a runtime convention (saving a function's locals on a call) has to be respected consistently by the TAC generator, the optimizer, the interpreter and the assembly generator.
+Comparing the three implementations also showed which parts of a compiler depend on the source language and which do not. Supporting C, C++ or Java syntax changed only the lexer, the top of the grammar and a few semantic rules; the AST, symbol table and TAC generator work the same way in all three. Adding arrays, functions and recursion showed how a runtime convention (saving a function's locals on a call) has to be respected consistently by the TAC generator, the optimizer, the interpreter and the assembly generator.
 
 ## 14. References
 
