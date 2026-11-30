@@ -37,15 +37,15 @@ if (flag == true) { print y; } else { print x; }
 
 | Feature | Example | Notes |
 |---|---|---|
-| Headers | `#include <stdio.h>` | 13 standard headers are known. `<stdio.h>` declares `printf`/`scanf`; the others are accepted and listed by `--headers`. An unknown header or `#include "file.h"` is a lexical error. |
+| Headers | `#include <stdio.h>` | 13 standard headers are known. `<stdio.h>` declares `printf`; the others are accepted and listed by `--headers`. An unknown header or `#include "file.h"` is a lexical error. |
 | Main function | `int main() { ... }`, `int main(void)` | Only declarations and other functions may stand outside `main`. |
 | Functions | `int add(int a, int b) { return a + b; }`, `void show(float v) { ... }` | Defined at the top level; recursion works. Each argument must fit its parameter, a `void` function is not a value, and `main` cannot be called. They also work in the manual's form without `main`. |
 | Return | `return 0;`, `return a + b;` | Only inside a function, with a value of the function's type (none for `void`). |
-| Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `scanf("%d", &a[i]);` | One dimension, a positive size, an `int` index. An array is only used with an index; `--run` reports an index out of bounds. |
+| Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;` | One dimension, a positive size, an `int` index. An array is only used with an index; `--run` reports an index out of bounds. |
 | Loops and switch | `for (int i = 0; i < n; i++)`, `do { ... } while (c);`, `switch (x) { case 1: ... break; default: ... }`, `break`, `continue` | `for (;;)` loops until `break`. Case labels are `int` constants and fall through as in C. |
 | Increment and compound assignment | `x++`, `--x`, `a[i]++`, `x += 2`, `-=`, `*=`, `/=`, `%=` | Statements, typed like `x = x + 2`. |
 | Output | `printf("x = %d, y = %.2f\n", x, y);` | `%d %i` (int, bool), `%f %.Nf %g` (float), `%%`, and the escapes `\n \t \r \0 \\ \" \'`. Each conversion is type-checked against its argument. |
-| Input | `scanf("%d %f", &a, &b);` | `%d %i` read into an `int` or `bool`, `%f %g` into a `float`. Only conversions and spaces may appear in the format. |
+| Input | — | The language has **no input**: every value is written in the program. `scanf` is reported as `unsupported function (this language has no input) 'scanf'`. |
 
 Comments (`//` and `/* */`) and whitespace are discarded everywhere. Files can use any extension; the compiler's own tests use `.tri` and the web editor uses `.c`.
 
@@ -72,7 +72,6 @@ Everything `make` generates (`parser.tab.c`, `parser.tab.h`, `lex.yy.c`, the exe
 ./build/tricora examples/valid/manual_sample.tri              # Three Address Code (the default)
 ./build/tricora --all examples/valid/manual_sample.tri        # every phase, one after another
 ./build/tricora --run program.c                               # run it and print its output
-echo "3 2.5" | ./build/tricora --run program.c                # with input for scanf
 ./build/tricora --asm program.c -o out.s && gcc out.s -o out  # x86 program (32-bit MinGW gcc)
 ```
 
@@ -151,7 +150,7 @@ print x
 L4:
 ```
 
-`printf` and `scanf` become TAC instructions of their own: `outs "text"`, `out x` (a `%d` or `%g` value), `outf x 2` (`%.2f`), and `read x`.
+`printf` becomes TAC instructions of its own: `outs "text"`, `out x` (a `%d` or `%g` value) and `outf x 2` (`%.2f`).
 
 **Optimized TAC** (`--opt`). Constant propagation and folding, removal of the branch that can never run, and removal of unused temporaries. For example, `a = 4; b = a * 2 + 1; c = b - a; if (a > 100) print 0; else print c * 10;` becomes:
 
@@ -181,7 +180,7 @@ line 10: semantic error: invalid assignment: cannot assign a bool value to int v
 line 11: semantic error: invalid expression: logical operator '&&' needs bool operands, got int and int
 ```
 
-With `--run`, a division by zero or input that does not match the variable (for example `abc` for `%d`) stops the program with a runtime error such as `Runtime error: the input 'abc' is not an int`.
+With `--run`, a division by zero stops the program with the runtime error `Runtime error: division by zero`.
 
 ## Directory contents
 
@@ -199,7 +198,7 @@ c-compiler/
 │   ├── parser/parser.y            grammar, AST construction, error recovery
 │   ├── ast/ast.{h,c}              AST nodes, constructors, --ast printer, printf format reader
 │   ├── symbol_table/symbol_table.{h,c}   stack of scopes: insert, lookup, enter and leave scope
-│   ├── semantic/semantic.{h,c}    scope and type checking, printf/scanf checks
+│   ├── semantic/semantic.{h,c}    scope and type checking, printf checks
 │   ├── codegen/codegen.{h,c}      Three Address Code generation
 │   └── backend/backend.{h,c}      bonus: optimizer, TAC interpreter, x86 assembly
 ├── examples/
@@ -235,13 +234,13 @@ make test                          # build, then run all 46 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
-Each `tests/<category>/<name>.tri` is paired with `<name>.expected`. Its first line is the exit status, and the rest is exactly what the compiler prints. A test can give compiler options on its first line (`// flags: --run`) and the program's input on its second line (`// input: 41 1.25`).
+Each `tests/<category>/<name>.tri` is paired with `<name>.expected`. Its first line is the exit status, and the rest is exactly what the compiler prints. A test can give compiler options on its first line (`// flags: --run`).
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 23 | arithmetic, asm_function, asm_printf, asm_small, c_printf, control, dot_ast, headers, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_crlf_includes, run_c_hello, run_c_printf, run_division_by_zero, run_loops_switch, run_manual_sample, run_scanf, run_scanf_bad_input, run_types_and_scopes, scanf_tac |
-| `lexical/` | 5 | c_bad_header, c_unterminated_string, invalid_character, invalid_identifier, unterminated_comment |
+| `valid/` | 20 | arithmetic, asm_function, asm_printf, asm_small, c_printf, control, dot_ast, headers, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_crlf_includes, run_c_hello, run_c_printf, run_division_by_zero, run_loops_switch, run_manual_sample, run_types_and_scopes |
+| `lexical/` | 6 | c_bad_header, c_unterminated_string, invalid_character, invalid_identifier, no_input, unterminated_comment |
 | `syntax/` | 4 | bad_for_loop, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 14 | array_function_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
+| `semantic/` | 13 | array_function_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multiple_errors, non_bool_condition, redeclaration, scope_violation, type_mismatch, undeclared |
 
-Current result: **46 passed, 0 failed**.
+Current result: **43 passed, 0 failed**.

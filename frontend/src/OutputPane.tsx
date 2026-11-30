@@ -14,9 +14,6 @@ interface Props {
   result: CompileResult | null;
   failure: string;
   busy: boolean;
-  needsInput: boolean;
-  stdin: string;
-  onStdin: (s: string) => void;
   onJump: (e: CompileError) => void;
   onCompile: () => void;
   editorTheme: string;      // Monaco theme for the read-only views
@@ -247,20 +244,6 @@ export function OutputPane(p: Props) {
         )}
         {body}
       </div>
-
-      {p.tab === "run" && p.needsInput && (
-        <div className="stdin">
-          <label htmlFor="stdin">Program input (values separated by spaces or new lines): type it, then press Compile again</label>
-          <textarea
-            id="stdin"
-            value={p.stdin}
-            onChange={(e) => p.onStdin(e.target.value)}
-            placeholder="5 7"
-            rows={2}
-            style={{ fontSize: p.fontSize }}
-          />
-        </div>
-      )}
 
       <div className="statusbar">
         {status}

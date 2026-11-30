@@ -50,16 +50,6 @@ function usePhoneLayout(): boolean {
 const MIN_FONT = 11;
 const MAX_FONT = 26;
 
-/** True if the source reads input (ignoring comments and string literals):
- *  `cin >>` (C++), `scanf(` (C) or a Scanner's `.nextInt()` etc. (Java). */
-function readsInput(source: string): boolean {
-  const code = source
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/\/\/.*$/gm, " ")
-    .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
-  return /\bcin\s*>>|\bscanf\s*\(|\.next(Int|Float|Double|Boolean)\s*\(/.test(code);
-}
-
 type IEditor = Parameters<OnMount>[0];
 
 /* The browser's "Save as" dialog (File System Access API, Chrome and Edge). */
@@ -100,7 +90,6 @@ export default function App() {
   const [metaError, setMetaError] = useState("");
   const [lang, setLang] = useState<string>(() => load("ce.lang", "cpp"));
   const [sources, setSources] = useState<Record<string, string>>(() => load("ce.sources", {}));
-  const [stdin, setStdin] = useState<string>(() => load("ce.stdin", ""));
   const [tab, setTab] = useState<TabId>("run");   // the Output tab is shown first
   const [split, setSplit] = useState<number>(() => load("ce.split", 50));
   const [result, setResult] = useState<CompileResult | null>(null);
@@ -138,7 +127,6 @@ export default function App() {
 
   useEffect(() => save("ce.lang", lang), [lang]);
   useEffect(() => save("ce.sources", sources), [sources]);
-  useEffect(() => save("ce.stdin", stdin), [stdin]);
   useEffect(() => save("ce.fontSize", fontSize), [fontSize]);
   useEffect(() => save("ce.astView", astView), [astView]);
   useEffect(() => save("ce.optView", optView), [optView]);
@@ -148,8 +136,6 @@ export default function App() {
   }, [theme]);
   const editorTheme = theme === "light" ? "explorer-light" : "explorer-dark";
 
-  // The input box appears only after Compile, and only if the compiled code reads input.
-  const [showInput, setShowInput] = useState(false);
   useEffect(() => save("ce.split", split), [split]);
   useEffect(() => save("ce.fileNames", fileNames), [fileNames]);
 
@@ -164,18 +150,15 @@ export default function App() {
 
   // Compiles the editor's code, or `override` (a just-loaded example, before
   // the editor state has caught up).
-  const runCompile = useCallback((override?: { source: string; stdin: string }) => {
+  const runCompile = useCallback((override?: { source: string }) => {
     const code = override?.source ?? source;
-    const input = override?.stdin ?? stdin;
     if (!language || code === undefined) return;
-    const reads = !!language.input && readsInput(code);
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     setBusy(true);
-    setShowInput(reads);
     if (phoneRef.current) setMobilePane("output");   // on a phone, show the result
-    compile({ language: language.id, source: code, options: [], stdin: reads ? input : "" }, ctrl.signal)
+    compile({ language: language.id, source: code, options: [] }, ctrl.signal)
       .then((r) => {
         setResult(r);
         setFailure("");
@@ -188,13 +171,12 @@ export default function App() {
       .finally(() => {
         if (abortRef.current === ctrl) setBusy(false);
       });
-  }, [language, source, stdin]);
+  }, [language, source]);
 
   compileRef.current = runCompile;
 
   // An example replaces the code (the editor keeps it on its undo stack, so
-  // Ctrl+Z brings the old code back), fills the program input it needs and
-  // selects the tab that demonstrates it. It does not compile: the old output
+  // Ctrl+Z brings the old code back) and selects the tab that demonstrates it. It does not compile: the old output
   // is cleared and nothing runs until Compile or Ctrl+Enter.
   const loadExample = (ex: Example) => {
     if (!language) return;
@@ -208,7 +190,6 @@ export default function App() {
       editor.revealLine(1);
     }
     setSources((all) => ({ ...all, [language.id]: ex.source }));
-    if (ex.stdin !== undefined) setStdin(ex.stdin);
     setTab(ex.tab);
     clearOutput();
   };
@@ -222,7 +203,6 @@ export default function App() {
     setBusy(false);
     setResult(null);
     setFailure("");
-    setShowInput(false);
   };
 
   useEffect(clearOutput, [language?.id]);
@@ -491,9 +471,6 @@ export default function App() {
             result={result}
             failure={failure}
             busy={busy}
-            needsInput={showInput}
-            stdin={stdin}
-            onStdin={setStdin}
             onJump={jump}
             editorTheme={editorTheme}
             fontSize={fontSize}

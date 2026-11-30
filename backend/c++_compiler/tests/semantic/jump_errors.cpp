@@ -10,6 +10,6 @@ int main() {
         default: break;
     }
     switch (2.5) { case 1: break; }
-    cin >> y;
+    y = 1;
     return 2.5;
 }

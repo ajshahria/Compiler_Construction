@@ -16,7 +16,7 @@ const Package PACKAGES[] = {
     {"java.util.function", "functional interfaces (lambdas)"},
     {"java.util.stream", "streams over collections"},
     {"java.util.regex", "regular expressions"},
-    {"java.util", "collections, Scanner, Random"},
+    {"java.util", "collections, Random"},
     {"java.lang", "core classes (always imported)"},
     {"java.io", "input and output streams"},
     {"java.nio", "buffers, channels, files"},

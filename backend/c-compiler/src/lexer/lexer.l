@@ -56,7 +56,7 @@ static char *copy_text(const char *text)
 typedef struct { const char *name; const char *category; const char *purpose; } KnownHeader;
 
 static const KnownHeader KNOWN_HEADERS[] = {
-    { "stdio.h",   "I/O",          "printf, scanf" },
+    { "stdio.h",   "I/O",          "printf" },
     { "stdlib.h",  "Utilities",    "malloc, rand, exit" },
     { "string.h",  "Strings",      "strlen, strcpy, strcmp" },
     { "ctype.h",   "Strings",      "character classification" },
@@ -207,7 +207,7 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 "return"                { return RETURN; }
 "void"                  { return VOID; }
 "printf"                { return PRINTF; }
-"scanf"                 { return SCANF; }
+"scanf"[^;\n]*";"?        { lexical_error("unsupported function (this language has no input)", "scanf"); }
 "int"                   { return INT; }
 "float"                 { return FLOAT; }
 "bool"                  { return BOOL; }
@@ -253,8 +253,7 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 {ID}                    { yylval.text = copy_text(yytext); return IDENT; }
 
  /* ----- single-character operators and delimiters ----- */
-[-+*/%<>=!(){};,&\[\]:] { return yytext[0]; }   /* '&' only in scanf(..., &x);
-                                                     [ ] arrays, : case labels */
+[-+*/%<>=!(){};,\[\]:] { return yytext[0]; }   /* [ ] arrays, : case labels */
 
  /* ----- anything else is an invalid token ----- */
 .                       { lexical_error("invalid character", yytext); }

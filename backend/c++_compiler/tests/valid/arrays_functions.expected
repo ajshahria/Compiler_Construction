@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          4     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          4     I/O           enables cout / endl  - std::cout output stream
 === Three Address Code ===
     data[0] = 5
     data[1] = 2
@@ -60,8 +60,8 @@ L5:
     t15 = squares[1]
     out t15
     outnl
-    read squares[0]
-    read input[1]
+    squares[0] = 7
+    input[1] = 2.5
     t16 = squares[0]
     t17 = t16 + 1
     out t17
@@ -224,8 +224,8 @@ L5:
     t15 = squares[1]
     out t15
     outnl
-    read squares[0]
-    read input[1]
+    squares[0] = 7
+    input[1] = 2.5
     t16 = squares[0]
     t17 = t16 + 1
     out t17

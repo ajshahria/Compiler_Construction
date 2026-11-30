@@ -152,7 +152,6 @@ These productions extend the grammar above (`src/parser/parser.y`):
 <call_args>      ::= ε | <arg_list>
 <arg_list>       ::= <expr> | <arg_list> "," <expr>
 <primary>        ::= ... | IDENT "[" <expr> "]" | IDENT "(" <call_args> ")"
-<scanf_args>     ::= ... | <scanf_args> "," "&" IDENT "[" <expr> "]"
 ```
 
 `case` and `default` are statements in the grammar; the semantic analyzer accepts them

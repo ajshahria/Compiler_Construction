@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          2     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          2     I/O           enables cout / endl  - std::cout output stream
 Semantic error [line 5]: invalid operands to '&&': int and bool (logical operators need bool operands)
 Semantic error [line 6]: invalid operand to '!': int (needs bool)
 Semantic error [line 8]: invalid operands to '%': float and int ('%' needs two int operands)

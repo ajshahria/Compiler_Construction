@@ -34,7 +34,6 @@ int main() {
     n = missing(3);
     n = n(3);
     n = twice;
-    cin >> a;
     show(2);
     return 0;
 }

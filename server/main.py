@@ -34,7 +34,7 @@ ERROR_LINE_FIRST = re.compile(r"^line (\d+):\s*(\w+) error:\s*(.*)$", re.I)
 # "Syntax error [line 7]: statement outside of main(): ..."  (C++)
 ERROR_KIND_FIRST = re.compile(r"^(\w+) error \[line (\d+)\]:\s*(.*)$", re.I)
 SUMMARY = re.compile(r"^compilation failed", re.I)
-# "Runtime error: division by zero"                          (--run, all three)
+# "Runtime error: division by zero"                          (--run, C and Java)
 RUNTIME = re.compile(r"^runtime error:\s*(.*)$", re.I)
 SECTION_HEADER = re.compile(r"^=== .* ===\s*$")
 
@@ -43,7 +43,6 @@ class CompileRequest(BaseModel):
     language: str
     source: str = Field(max_length=MAX_SOURCE_BYTES)
     options: list[str] = []
-    stdin: str = ""
 
 
 def get_compiler(language: str) -> Compiler:
@@ -79,11 +78,11 @@ def strip_section_header(text: str) -> str:
     return "\n".join(lines).strip("\n")
 
 
-def run_phase(compiler: Compiler, flag: str, source_path: Path, options: list[str], stdin: str) -> dict:
+def run_phase(compiler: Compiler, flag: str, source_path: Path, options: list[str]) -> dict:
     try:
         result = subprocess.run(
             [str(compiler.exe), *options, flag, str(source_path)],
-            input=stdin,
+            stdin=subprocess.DEVNULL,   # the language has no input
             capture_output=True,
             text=True,
             timeout=TIMEOUT_SECONDS,
@@ -108,7 +107,6 @@ def languages():
                 "options": c.allowed_options,
                 "built": c.exe.exists(),
                 "starter": starter_program(c),
-                "input": c.reads_input,
             }
             for c in COMPILERS.values()
         ],
@@ -136,7 +134,7 @@ def compile_source(req: CompileRequest):
         source_path.write_text(req.source, encoding="utf-8")
         with ThreadPoolExecutor(max_workers=len(compiler.phases)) as pool:
             futures = {
-                tab_id: pool.submit(run_phase, compiler, flag, source_path, req.options, req.stdin)
+                tab_id: pool.submit(run_phase, compiler, flag, source_path, req.options)
                 for tab_id, _, flag in compiler.phases
             }
             results = {tab_id: f.result() for tab_id, f in futures.items()}

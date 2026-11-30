@@ -32,7 +32,7 @@
  *
  * Bonus arrays and methods:
  *     t1 = a[i]          read an element (i is an element index)
- *     a[i] = t1          write an element       read a[i]   (a[i] = sc.nextInt();)
+ *     a[i] = t1          write an element
  *     func f:            a method: its code only runs through a call
  *     formal x           the next argument goes into parameter x
  *     return t1          leave the method (return: without a value)
@@ -284,10 +284,6 @@ private:
         }
         if (node->kind == "assign_index") {
             std::string index = generateExpression(node->children[0]);
-            if (node->children[1]->kind == "read") {
-                out << "read " << node->tacName << '[' << index << "]\n";
-                return;
-            }
             std::string value = generateExpression(node->children[1]);
             out << node->tacName << '[' << index << "] = " << value << '\n';
             return;
@@ -305,9 +301,7 @@ private:
         // Variable declaration
         if (node->kind == "decl") {
 
-            if (node->children.size() > 1 && node->children[1]->kind == "read") {
-                out << "read " << node->tacName << '\n';   // int n = sc.nextInt();
-            } else if (node->children.size() > 1) {
+            if (node->children.size() > 1) {
 
                 std::string result =
                     generateExpression(node->children[1]);
@@ -320,10 +314,6 @@ private:
         }
 
         // Assignment
-        if (node->kind == "assign" && node->children[0]->kind == "read") {
-            out << "read " << node->tacName << '\n';       // n = sc.nextInt();
-            return;
-        }
 
         if (node->kind == "assign") {
 
@@ -483,11 +473,6 @@ private:
 
         if (node->kind == "break") {
             if(!breakLabels.empty()) out<<"goto "<<breakLabels.back()<<'\n';
-            return;
-        }
-
-        // Scanner sc = new Scanner(System.in); only opens the input: no code
-        if (node->kind == "scanner") {
             return;
         }
 

@@ -1,12 +1,10 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          1     I/O           enables cout / endl  - std::cout output stream
 === Three Address Code ===
-    outs "Enter first number: "
-    read num1
-    outs "Enter second number: "
-    read num2
+    num1 = 3
+    num2 = 4
     t1 = num1 + num2
     sum = t1
     outs "The sum of "
@@ -19,15 +17,13 @@ Header              Line  Category      Role in this compiler
     goto L1
 L1:
 === Optimized TAC ===
-    outs "Enter first number: "
-    read num1
-    outs "Enter second number: "
-    read num2
-    sum = num1 + num2
+    num1 = 3
+    num2 = 4
+    sum = 7
     outs "The sum of "
-    out num1
+    out 3
     outs " and "
-    out num2
+    out 4
     outs " is "
-    out sum
+    out 7
     outnl
