@@ -167,9 +167,14 @@ DIST = ROOT / "frontend" / "dist"
 if DIST.is_dir():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 
+    # The page (index.html) must be re-checked on every visit: it names the current
+    # hashed script in /assets. Without this header a browser may keep an old copy
+    # for days and keep showing an old version of the site after a deploy.
+    NO_CACHE = {"Cache-Control": "no-cache"}
+
     @app.get("/{full_path:path}")
     def spa(full_path: str):
         candidate = (DIST / full_path).resolve()
         if full_path and candidate.is_file() and candidate.is_relative_to(DIST.resolve()):
-            return FileResponse(candidate)
-        return FileResponse(DIST / "index.html")
+            return FileResponse(candidate, headers=NO_CACHE)
+        return FileResponse(DIST / "index.html", headers=NO_CACHE)
