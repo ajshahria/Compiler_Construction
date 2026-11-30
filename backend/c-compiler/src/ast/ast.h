@@ -73,7 +73,6 @@ typedef enum {
     ST_FUNCTION, /* Function : int main() { ... }   (C style, bonus) */
     ST_RETURN,   /* Return   : return e;            (C style, bonus) */
     ST_PRINTF,   /* Printf   : printf("...", e, ...); (C style, bonus) */
-    ST_SCANF,    /* Scanf    : scanf("%d", &x, ...);  (C style, bonus) */
     ST_FOR,      /* For      : for (init; cond; update) body   (bonus) */
     ST_DO_WHILE, /* DoWhile  : do body while (cond);           (bonus) */
     ST_SWITCH,   /* Switch   : switch (e) { case 1: ... }      (bonus) */
@@ -128,8 +127,7 @@ struct Stmt {
         Expr *call;                                   /* ST_CALL: an EX_CALL expression */
         struct { Type type; char *name; ParamList *params; StmtList *body; } function;
         Expr *ret;                                    /* NULL for `return;` */
-        /* printf and scanf; format: text between the quotes, escapes kept.
-         * For scanf every argument is an Identifier (the variable after '&'). */
+        /* printf; format: text between the quotes, escapes kept. */
         struct { char *format; ExprList *args; } printf_stmt;
     } as;
 };
@@ -165,7 +163,6 @@ Stmt *ast_error(int line);
 Stmt *ast_function(Type type, char *name, ParamList *params, StmtList *body, int line);
 Stmt *ast_return(Expr *value, int line);
 Stmt *ast_printf(char *format, ExprList *args, int line);
-Stmt *ast_scanf(char *format, ExprList *args, int line);
 
 StmtList *ast_list_new(void);
 StmtList *ast_list_append(StmtList *list, Stmt *stmt);

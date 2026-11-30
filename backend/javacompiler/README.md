@@ -2,7 +2,7 @@
 
 **Author:** Saima Suchi · part of [Tricora](../../readme.md), the Compiler Construction Lab project
 
-`minijavac` is a compiler front-end with intermediate code generation for the lab manual's mini language. It is written in **C++17** with **Flex** and **Bison**. It takes a program written exactly as in the manual, or the same program written as Java (a `class` with `main`, `System.out.println`, `Scanner` input, …), and produces **Three Address Code (TAC)**, the output the manual requires. An optional back end (bonus) can then optimize that TAC, run it, or translate it to x86 assembly.
+`minijavac` is a compiler front-end with intermediate code generation for the lab manual's mini language. It is written in **C++17** with **Flex** and **Bison**. It takes a program written exactly as in the manual, or the same program written as Java (a `class` with `main`, `System.out.println`, …), and produces **Three Address Code (TAC)**, the output the manual requires. An optional back end (bonus) can then optimize that TAC, run it, or translate it to x86 assembly.
 
 ```text
 source file
@@ -25,13 +25,13 @@ source file
 |---|---|---|
 | Class wrapper | `class Main { public static void main(String[] args) { ... } }` (or `public class`) | `--strict` makes the wrapper compulsory. |
 | Methods | `static int add(int a, int b) { return a + b; }`, `static void show(float v) { ... }` | In the class next to `main`, or among the statements in the bare form. Recursion works. A method sees its parameters and its own variables (Java has no global variables). Each argument must fit its parameter; a non-void method must end with a `return` ("missing return statement"). Array parameters are not supported. |
-| Arrays | `int[] a = new int[5];`, `int[] b = {1, 2, 3};`, `a[i] = 3;`, `a[i]++`, `a.length`, `a[i] = sc.nextInt();` | One dimension; the size in `new int[n]` must be an integer literal. `--run` reports an index out of bounds. |
+| Arrays | `int[] a = new int[5];`, `int[] b = {1, 2, 3};`, `a[i] = 3;`, `a[i]++`, `a.length` | One dimension; the size in `new int[n]` must be an integer literal. `--run` reports an index out of bounds. |
 | Types | `int`, `float`, `boolean` (`bool` also works) | An `int` value may be stored in a `float` variable; every other mix is an error. |
 | Output | `System.out.println(x);` | `print x;` also works. |
 | Loops and branches | `for`, `do-while`, `switch` / `case` / `default`, `break`, `continue` | `break` is only allowed inside a loop or `switch`, `continue` inside a loop. |
 | Operators | `i++`, `i--` | |
-| Imports | `import java.util.Scanner;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
-| Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`) and `nextBoolean`. A read must be the whole right side of `=`, and its type must match the variable. |
+| Imports | `import java.util.Random;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
+| Input | — | The language has **no input**: every value is written in the program. `Scanner` and calls such as `sc.nextInt()` are reported as `unsupported (this language has no input)`. |
 | Java rule | `int total; total = total + 1;` | A variable must be given a value before it is used ("might not have been initialized"). |
 
 The full grammar of the core language (BNF, precedence table, dangling-else rule, lexical rules and error recovery) is in [`docs/language-grammar.md`](docs/language-grammar.md).
@@ -60,7 +60,6 @@ Everything `make` generates (`parser.tab.cpp`, `parser.tab.hpp`, `lex.yy.cpp`, t
 ./build/minijavac tests/valid/manual_bare_sample.java     # the manual's sample, no class
 ./build/minijavac --all examples/Example.java             # every phase
 make run                                                  # the same: --all on examples/Example.java
-echo "3 2.5" | ./build/minijavac --run Program.java       # with input for a Scanner
 ./build/minijavac examples/Example.java -o out.tac        # write the output to a file
 ```
 
@@ -89,7 +88,7 @@ echo "3 2.5" | ./build/minijavac --run Program.java       # with input for a Sca
 
 ```text
 Import                        Line  Package               Role in this compiler
-java.util.Scanner             2     java.util             accepted (no effect)  - collections, Scanner, Random
+java.util.Random              1     java.util             accepted (no effect)  - collections, Random
 ```
 
 **Symbol table** (`--symtab`). Each block, including a `for` header, has its own scope.
@@ -102,29 +101,26 @@ average         float    0      0      8      average
 big             boolean  0      0      9      big
 ```
 
-**Three Address Code** for a program that reads two numbers and prints their product:
+**Three Address Code** for a program that prints a product:
 
 ```java
-import java.util.Scanner;
-
-class ReadInput {
+class Product {
     public static void main(String[] args) {
-        Scanner sc = new Scanner(System.in);
-        int count = sc.nextInt();
-        float price = sc.nextFloat();
+        int count = 3;
+        float price = 2.5;
         System.out.println(count * price);
     }
 }
 ```
 
 ```text
-read count
-read price
+count = 3
+price = 2.5
 t1 = count * price
 print t1
 ```
 
-With the input `3 2.5`, `--run` prints `7.5`. Like Java's `Scanner`, missing or wrong input stops the program with a runtime error, for example `Runtime error: no more input (the program wanted an int)`.
+With `--run`, it prints `7.5`.
 
 ## Error messages
 
@@ -134,6 +130,7 @@ Errors are printed as `line N: <kind> error: <description>`. Error recovery repo
 line 6: lexical error: invalid identifier (cannot start with a digit) '2count'
 line 7: lexical error: invalid character '$'
 line 3: lexical error: unknown package 'com.example.Tools' (only java.* and javax.* standard imports are supported)
+line 6: lexical error: unsupported (this language has no input) 'Scanner'
 
 line 5: syntax error: unexpected PRINTLN on line 6 (missing ';' at the end of line 5?)
 line 7: syntax error: unexpected ';'
@@ -145,7 +142,6 @@ line 11: semantic error: scope violation: 'inner' (declared at line 9) is not vi
 line 12: semantic error: invalid assignment: cannot assign a boolean value to int variable 'x'
 line 13: semantic error: invalid expression: logical operator '&&' needs boolean operands, got int and int
 line 4: semantic error: variable 'total' might not have been initialized
-line 6: semantic error: type mismatch: sc.nextFloat() reads a float, but 'a' is an int (use sc.nextInt())
 ```
 
 ## Directory contents
@@ -164,7 +160,7 @@ javacompiler/
 │   ├── parser/parser.y            grammar, AST construction, error recovery
 │   ├── ast/ast.{h,cpp}            AST node, construction and the --ast printer
 │   ├── symbol_table/symbol_table.{h,cpp}   stack of scopes: type, line, scope, TAC name, initialized
-│   ├── semantic/semantic.{h,cpp}  scope, type, initialization and Scanner checks
+│   ├── semantic/semantic.{h,cpp}  scope, type and initialization checks
 │   ├── codegen/tac.{h,cpp}        Three Address Code generation
 │   ├── backend/backend.{h,cpp}    bonus: optimizer, TAC interpreter, x86 assembly
 │   └── common/                    types.h, diagnostics.h (shared error counters)
@@ -198,13 +194,13 @@ make test                          # build, then run all 43 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
-Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first line is the exit status, and the rest is exactly what the compiler prints. A test can give compiler options on its first line (`// flags: --strict`) and the program's input on its second line (`// input: 41 1.25 true`).
+Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first line is the exit status, and the rest is exactly what the compiler prints. A test can give compiler options on its first line (`// flags: --strict`).
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 22 | asm_small, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_scanner, run_scanner_no_input, run_stress, scanner_tac, smoke, sum_three, switch_case |
-| `lexical/` | 5 | bad_character, bad_import, invalid_identifier, scanner_method, unterminated_comment |
+| `valid/` | 19 | asm_small, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_stress, smoke, sum_three, switch_case |
+| `lexical/` | 6 | bad_character, bad_import, invalid_identifier, no_input, unsupported_method, unterminated_comment |
 | `syntax/` | 5 | missing_class, missing_main, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 11 | array_method_errors, break_outside_loop, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, type_mismatch, undeclared, uninitialized |
+| `semantic/` | 10 | array_method_errors, break_outside_loop, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scope_violation, type_mismatch, undeclared, uninitialized |
 
-Current result: **43 passed, 0 failed**.
+Current result: **40 passed, 0 failed**.

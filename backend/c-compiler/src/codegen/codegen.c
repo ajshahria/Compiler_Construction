@@ -19,7 +19,6 @@
  *
  * Bonus constructs:
  *     t1 = a[i]             read an array element (i is an element index)
- *     read a[i]             read input into an array element
  *     a[i] = t1             write an array element
  *     func f:               start of the function f ...
  *     formal x              ... whose next parameter is stored in x
@@ -488,19 +487,6 @@ static void gen_stmt(Stmt *s)
 
     case ST_PRINTF:
         gen_printf(s);
-        break;
-
-    case ST_SCANF:                  /* scanf("%d %f", &a, &b) -> read a; read b */
-        for (size_t i = 0; i < s->as.printf_stmt.args->count; i++) {
-            Expr *target = s->as.printf_stmt.args->items[i];
-            if (target->kind == EX_INDEX) {      /* &a[i]: read a[i] */
-                char *index = gen_expr(target->as.index.index);
-                emit("read %s[%s]\n", target->tac_name, index);
-                free(index);
-            } else {
-                emit("read %s\n", target->tac_name);
-            }
-        }
         break;
 
     case ST_ERROR:

@@ -43,9 +43,9 @@ Each of the three team members built one compiler for this same language, so the
 
 | Compiler | Folder | Executable | Implementation language | Also accepts the language written as |
 |---|---|---|---|---|
-| **tricora** | `backend/c-compiler` | `build/tricora` | C (C99) | C: `#include`, `int main()`, `printf`, `scanf` |
-| **compiler** | `backend/c++_compiler` | `build/compiler.exe` | C++11 | C++: `#include <iostream>`, `int main()`, `cout`, `cin` |
-| **minijavac** | `backend/javacompiler` | `build/minijavac` | C++17 | Java: `class` with `main`, `System.out.println`, `Scanner` |
+| **tricora** | `backend/c-compiler` | `build/tricora` | C (C99) | C: `#include`, `int main()`, `printf` |
+| **compiler** | `backend/c++_compiler` | `build/compiler.exe` | C++11 | C++: `#include <iostream>`, `int main()`, `cout` |
+| **minijavac** | `backend/javacompiler` | `build/minijavac` | C++17 | Java: `class` with `main`, `System.out.println` |
 
 All three are built with Flex and Bison, and all three compile a program written exactly as in the manual with no options. Each one stops at the first phase that finds errors, reports every error of that phase with its line number, and otherwise prints Three Address Code (TAC), the output the manual requires. A shared web interface lets every phase of every compiler be seen in a browser.
 
@@ -134,7 +134,7 @@ Every optional feature of section 14 is implemented in all three compilers:
 
 | Feature | C | C++ | Java |
 |---|---|---|---|
-| Arrays | `int a[5];` `int b[] = {1, 2};` | `int a[5];` `cin >> a[i];` | `int[] a = new int[5];` `a.length` |
+| Arrays | `int a[5];` `int b[] = {1, 2};` | `int a[5];` `a[i]++` | `int[] a = new int[5];` `a.length` |
 | Functions, calls, parameters, `return` | `int f(int x) { ... }`, recursion | `int f(int x) { ... }`, recursion | `static int f(int x) { ... }`, recursion |
 | `for`, `do-while`, `switch-case` | ✅ | ✅ | ✅ |
 | Unary operators, `++` / `--` | ✅ (also `+= -= *= /= %=`) | ✅ | ✅ |
@@ -143,7 +143,7 @@ Every optional feature of section 14 is implemented in all three compilers:
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | one web IDE for all three | | |
 
-The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), and, in the C and Java compilers, a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
+The project also goes beyond section 14 with, in the C and Java compilers, a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
 
 ### 3.5 Keeping the C++ compiler small: what was removed
 
@@ -160,9 +160,28 @@ After the rest of the project was finished, the C++ compiler was trimmed to keep
 
 - No bonus marks are lost: arrays, functions, `do-while`, `switch-case`, `++`/`--`, `--opt`, `--dot`, error recovery and the web interface all still work in C++.
 - Some ordinary C++ programs (with `+=`, `?:`, `double` or `int a, b;`) are rejected until they are rewritten. Each removed operator gives one clear error, for example `'+=' is not supported in this language`.
-- C++ programs can no longer be run: the website shows no Output tab or input box for C++, and the TAC can no longer be checked by executing it.
-- The C++ test suite now has 50 tests (51 before): tests that used the removed syntax were rewritten (their TAC is unchanged), and a test of the new error message was added. The tests now compare the TAC only.
+- C++ programs can no longer be run: the website shows no Output tab for C++, and the TAC can no longer be checked by executing it.
+- The C++ tests were updated: tests that used the removed syntax were rewritten (their TAC is unchanged), and a test of the new error message was added. The tests now compare the TAC only.
 - The change touched the lexer, parser, AST, semantic analyzer and TAC generator, as well as the website, the READMEs and this report.
+
+### 3.6 No program input
+
+Later still, program input was removed from **all three** compilers, so the language matches the manual's section 5, which has no input statement. Every value is now written in the program itself.
+
+**Removed:**
+
+- C: `scanf("%d", &x)` (and the `&` token, which only `scanf` used);
+- C++: `cin >> x` and `std::cin`;
+- Java: `Scanner sc = new Scanner(System.in);` and `sc.nextInt()`, `nextFloat()`, `nextDouble()`, `nextBoolean()`;
+- the TAC instruction `read x` (and `read a[i]`), from the TAC generators and from the C and Java interpreters (`--run`) and assembly generators (`--asm`);
+- the web interface's input box and its "Reading input" examples.
+
+**Consequences:**
+
+- No marks are lost: input is not part of the manual's language or its bonus list.
+- A program cannot read data from the user; to try other values, the values in the program must be edited. `--run` (C and Java) always gives the same output for the same program.
+- `scanf`, `cin` and `Scanner` are reported as one clear lexical error each, for example `'cin' is not supported: this language has no input`.
+- Tests that read input were deleted or rewritten to assign the values in the program, and a `no_input` test was added to each compiler (C 43, C++ 51, Java 40 tests).
 
 ## 4. Compiler Architecture
 
@@ -391,7 +410,7 @@ In `int x = x;` the initializer must not see the new `x`. The C and C++ analyzer
 - **Functions:** a call must name a function, with one argument of a fitting type per parameter; a `void` function cannot be used as a value; `return` must match the function's type; `main` cannot be called.
 - **Arrays:** a positive size, at most that many initial values, an `int` index, and an array is only used with an index.
 - **Java only:** definite initialization. Before an `if`, the analyzer copies the symbol table, checks each branch on its own copy and merges them: a variable counts as initialized afterwards only if both branches initialize it. A non-void method that can end without `return` is reported as a "missing return statement".
-- **Real-language forms:** `printf` conversions must match the types of their arguments (C); `cout`/`cin` need `#include <iostream>` (C++); `Scanner` needs `import java.util.Scanner` (Java).
+- **Real-language forms:** `printf` conversions must match the types of their arguments (C); `cout` needs `#include <iostream>` (C++).
 
 ## 9. Symbol Table
 
@@ -546,7 +565,7 @@ TAC is the final required output (manual section 4.6). The optional back end wor
   print 8
   ```
 
-- **Interpreter (`--run`, C and Java)** executes the TAC, reading input from standard input. A call saves the called function's own variables and restores them on return, so recursion works even though every variable has a single cell. Division by zero, an array index out of bounds and endless loops stop the program with a runtime error.
+- **Interpreter (`--run`, C and Java)** executes the TAC. A call saves the called function's own variables and restores them on return, so recursion works even though every variable has a single cell. Division by zero, an array index out of bounds and endless loops stop the program with a runtime error.
 - **Assembly (`--asm`, C and Java)** translates the optimized TAC into 32-bit x86 (AT&T syntax) for MinGW `gcc`. The output of the assembled programs was checked against `--run`.
 
 ## 11. Challenges
@@ -571,25 +590,25 @@ TAC is the final required output (manual section 4.6). The optional back end wor
 
 ### 12.1 Test organisation
 
-Each compiler has a `tests/` folder with the four categories required by section 15. Each test program is paired with a `.expected` file holding its exact expected output (and, for C and Java, its exit status). A test can set compiler options on its first line (`// flags: --run`) and give program input. `make test` compiles every test program and compares the actual output with the expected one.
+Each compiler has a `tests/` folder with the four categories required by section 15. Each test program is paired with a `.expected` file holding its exact expected output (and, for C and Java, its exit status). A test can set compiler options on its first line (`// flags: --run`). `make test` compiles every test program and compares the actual output with the expected one.
 
 | Category | C | C++ | Java | What the tests demonstrate |
 |---|---|---|---|---|
-| `valid/` | 23 | 24 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
-| `lexical/` | 5 | 8 | 5 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports |
+| `valid/` | 20 | 24 | 19 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
+| `lexical/` | 6 | 9 | 6 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports, input the language does not have |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, broken `for` / `do-while`, a misplaced or missing `main`, several errors in one file |
-| `semantic/` | 14 | 9 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
-| **Total** | **46** | **50** | **43** | |
+| `semantic/` | 13 | 9 | 10 | one program for each of the six rules of section 4.5, plus `printf`, initialization, `break`/`continue`/`switch`, array and function rules |
+| **Total** | **43** | **51** | **40** | |
 
 ### 12.2 Results
 
 ```sh
-make -C backend/c-compiler test        # 46 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 50  Failed: 0
-make -C backend/javacompiler test      # 43 passed, 0 failed
+make -C backend/c-compiler test        # 43 passed, 0 failed
+make -C backend/c++_compiler test      # Passed: 51  Failed: 0
+make -C backend/javacompiler test      # 40 passed, 0 failed
 ```
 
-All 139 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
+All 134 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
 
 ### 12.3 Required test categories (section 15)
 

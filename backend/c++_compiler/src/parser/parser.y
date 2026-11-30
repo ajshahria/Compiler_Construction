@@ -86,7 +86,6 @@ static Node* finishDecl(Type t, Node* decl) {
     Node*       node;
     BlockNode*  block;
     CoutNode*   coutn;
-    CinNode*    cinn;
     SwitchNode* swn;
     CallNode*   args;       /* a list of expressions (call arguments, array values) */
     FunctionNode* func;     /* a list of parameters */
@@ -95,7 +94,7 @@ static Node* finishDecl(Type t, Node* decl) {
 %token KW_INT KW_FLOAT KW_BOOL KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
 %token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
 %token KW_MAIN KW_VOID
-%token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
+%token KW_COUT KW_ENDL SHL INC DEC
 %token <ival> INT_LIT
 %token <fval> FLOAT_LIT
 %token <sval> IDENTIFIER STRING_LIT
@@ -108,7 +107,6 @@ static Node* finishDecl(Type t, Node* decl) {
 %type <node>  for_init for_cond for_step
 %type <block> stmt_list program
 %type <coutn> cout_stmt cout_list
-%type <cinn>  cin_stmt cin_list
 %type <swn>   switch_stmt case_list
 %type <node>  function_def call_stmt
 %type <args>  call_args arg_list
@@ -149,7 +147,6 @@ stmt
     | call_stmt
     | block
     | cout_stmt                 { $$ = $1; }
-    | cin_stmt                  { $$ = $1; }
     | switch_stmt               { $$ = $1; }
     | KW_BREAK ';'              { $$ = new JumpNode(NodeKind::Break, @1.first_line); }
     | KW_CONTINUE ';'           { $$ = new JumpNode(NodeKind::Continue, @1.first_line); }
@@ -342,19 +339,6 @@ cout_list
         { CoutItem it; it.kind = 1; it.expr = NULL; it.text = $3; $1->items.push_back(it); free($3); $$ = $1; }
     | cout_list SHL KW_ENDL
         { CoutItem it; it.kind = 2; it.expr = NULL; $1->items.push_back(it); $$ = $1; }
-    ;
-
-/* cin >> a >> b; */
-cin_stmt
-    : KW_CIN SHR cin_list ';'   { $3->line = @1.first_line; $$ = $3; }
-    ;
-
-cin_list
-    : IDENTIFIER                { $$ = new CinNode(@1.first_line); $$->vars.push_back(new IdentNode($1, @1.first_line)); free($1); }
-    | IDENTIFIER '[' expr ']'   { $$ = new CinNode(@1.first_line); $$->vars.push_back(new IndexNode($1, $3, @1.first_line)); free($1); }
-    | cin_list SHR IDENTIFIER   { $1->vars.push_back(new IdentNode($3, @3.first_line)); free($3); $$ = $1; }
-    | cin_list SHR IDENTIFIER '[' expr ']'
-                                { $1->vars.push_back(new IndexNode($3, $5, @3.first_line)); free($3); $$ = $1; }
     ;
 
 expr

@@ -1,5 +1,5 @@
 // Bonus: arrays, functions with parameters, return values and recursion,
-// a global array shared by functions, and cin into an array element.
+// a global array shared by functions, and writes to array elements.
 // stdin: 4 2.5
 #include <iostream>
 using namespace std;
@@ -49,7 +49,8 @@ int main() {
     squares[1] = squares[1] + 10;
     cout << squares[4] << " " << squares[1] << endl;
     float input[2];
-    cin >> squares[0] >> input[1];
+    squares[0] = 7;
+    input[1] = 2.5;
     cout << squares[0] + 1 << " " << scale(input[1], 2) << " " << scale(3, 2) << endl;
     return 0;
 }

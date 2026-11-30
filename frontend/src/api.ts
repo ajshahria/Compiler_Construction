@@ -9,7 +9,6 @@ export interface Language {
   options: string[];
   built: boolean;
   starter: string;  // program shown the first time the language is picked
-  input: boolean;   // the language can read input (cin, scanf, Scanner)
 }
 
 export interface LanguagesResponse {
@@ -49,7 +48,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const getLanguages = () => request<LanguagesResponse>("/api/languages");
 
-export const compile = (body: { language: string; source: string; options: string[]; stdin: string }, signal?: AbortSignal) =>
+export const compile = (body: { language: string; source: string; options: string[] }, signal?: AbortSignal) =>
   request<CompileResult>("/api/compile", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

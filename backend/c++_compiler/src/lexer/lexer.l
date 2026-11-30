@@ -86,8 +86,11 @@ LETTER  [A-Za-z_]
 "return"    { TOK(KW_RETURN); }
 "main"      { TOK(KW_MAIN); }
 "void"      { TOK(KW_VOID); }
-"cin"       { TOK(KW_CIN); }
-"std::cin"  { TOK(KW_CIN); }
+"cin"|"std::cin" {
+    /* this language has no input: cin is reported, not parsed */
+    g_lastLexErrorLine = yylineno;
+    reportError(PH_LEXICAL, yylineno, "'cin' is not supported: this language has no input");
+}
 "cout"      { TOK(KW_COUT); }
 "std::cout" { TOK(KW_COUT); }
 "endl"      { TOK(KW_ENDL); }
@@ -132,7 +135,6 @@ LETTER  [A-Za-z_]
 "using"[ \t\r\n]+"namespace"[ \t\r\n]+"std"[ \t]*";"  { /* accepted and ignored */ }
 
 "<<"    { TOK(SHL); }
-">>"    { TOK(SHR); }
 "++"    { TOK(INC); }
 "--"    { TOK(DEC); }
 "<="    { TOK(LE); }

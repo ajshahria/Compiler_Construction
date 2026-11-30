@@ -23,11 +23,9 @@ enum class Op {
     Out,           // out a          (cout << a, no newline)
     OutStr,        // outs "text"    (cout << "text"; text kept in 'label')
     OutNl,         // outnl          (cout << endl)
-    Read,          // read x         (cin >> x)
     // bonus: arrays (the index counts elements) and functions
     Load,          // result = a[b]  (result: array element type; a: the array)
     Store,         // result[a] = b  (result: the array)
-    ReadElem,      // read result[a] (cin >> a[i])
     Func,          // func f:        (label = f) start of a function: skipped when reached
     Formal,        // formal x       the next argument of the call goes into x
     Return,        // return a       (a may be None) leave the function

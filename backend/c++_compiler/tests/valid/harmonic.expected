@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          1     I/O           enables cout / endl  - std::cout output stream
 <cmath>             2     Math          accepted (no effect)  - sqrt, pow, sin, ...
 === Three Address Code ===
     n = 5

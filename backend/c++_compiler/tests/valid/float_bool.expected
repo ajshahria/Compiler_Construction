@@ -1,11 +1,11 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+<iostream>          1     I/O           enables cout / endl  - std::cout output stream
 === Three Address Code ===
-    read n
-    read d
-    read flag
+    n = 7
+    d = 2.5
+    flag = true
     t1 = n * 2
     out t1
     outs " "
@@ -19,18 +19,15 @@ Header              Line  Category      Role in this compiler
     out t3
     outnl
 === Optimized TAC ===
-    read n
-    read d
-    read flag
-    t1 = n * 2
-    out t1
+    n = 7
+    d = 2.5
+    flag = true
+    out 14
     outs " "
-    t2 = d * 2.0
-    out t2
+    out 5.0
     outs " "
-    out flag
+    out true
     outnl
     outs "n is big: "
-    t3 = n > 5
-    out t3
+    out true
     outnl

@@ -465,9 +465,6 @@ kbd {
 .kind-semantic { background: var(--kind-semantic-bg); color: var(--kind-semantic); }
 .kind-runtime { background: var(--kind-runtime-bg); color: var(--kind-runtime); }
 
-.stdin { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--bar); border-top: 1px solid var(--border); }
-.stdin label { color: var(--muted); font-size: 12px; }
-.stdin textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-family: Consolas, monospace; resize: vertical; }
 
 /* A narrower window: the top bar keeps one line (the pipeline stays, the
  * tagline and the "stopped at" note go; the red step already shows it). */

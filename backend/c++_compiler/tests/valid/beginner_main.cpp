@@ -2,9 +2,8 @@
 using namespace std;
 
 int main() {
-    int a;
+    int a = 2;
     int b = 3;
-    cin >> a;
     cout << "Sum: " << a + b << endl;
     if (a > b) cout << "greater\n"; else cout << "not greater\n";
 

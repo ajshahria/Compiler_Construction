@@ -63,7 +63,6 @@ int parser_errors = 0;            /* number of syntax errors reported */
 %token EQ NE LE GE AND OR
 %token <text>    STRING_LITERAL
 %token RETURN VOID PRINTF      /* C style (bonus): int main(), return, printf */
-%token SCANF                   /* C style (bonus): scanf("%d", &x) reads input */
 %token FOR DO SWITCH CASE DEFAULT BREAK CONTINUE        /* loops and switch (bonus) */
 %token INC DEC ADD_ASSIGN SUB_ASSIGN MUL_ASSIGN DIV_ASSIGN MOD_ASSIGN
 
@@ -71,7 +70,7 @@ int parser_errors = 0;            /* number of syntax errors reported */
 %type <expr> expression
 %type <stmt> statement block simple_statement for_init for_update
 %type <list> statement_list
-%type <args> printf_args scanf_args call_args arg_list initializer
+%type <args> printf_args call_args arg_list initializer
 %type <expr> lvalue for_condition
 %type <params> parameters parameter_list
 %type <integer> case_value
@@ -138,8 +137,6 @@ statement
     | RETURN ';'                             { $$ = ast_return(NULL, @1.first_line); }
     | PRINTF '(' STRING_LITERAL printf_args ')' ';'
                                              { $$ = ast_printf($3, $4, @1.first_line); }
-    | SCANF '(' STRING_LITERAL scanf_args ')' ';'
-                                             { $$ = ast_scanf($3, $4, @1.first_line); }
     | error ';'                             { $$ = ast_error(@1.first_line); yyerrok; }
     | error '}'                              { $$ = ast_error(@1.first_line); yyerrok; }
     ;
@@ -214,14 +211,6 @@ arg_list
 printf_args
     : /* empty */                            { $$ = ast_expr_list_new(); }
     | printf_args ',' expression             { $$ = ast_expr_list_append($1, $3); }
-    ;
-
-/* scanf reads into variables, each passed by address: &x */
-scanf_args
-    : /* empty */                            { $$ = ast_expr_list_new(); }
-    | scanf_args ',' '&' IDENT               { $$ = ast_expr_list_append($1, ast_name($4, @4.first_line)); }
-    | scanf_args ',' '&' IDENT '[' expression ']'
-                                             { $$ = ast_expr_list_append($1, ast_index($4, $6, @4.first_line)); }
     ;
 
 block

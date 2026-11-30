@@ -10,7 +10,7 @@
 
 enum class NodeKind {
     Program, Block, DeclGroup, VarDecl, Assign, If, While, DoWhile, Break, Continue,
-    Return, Switch, Print, Cout, Cin,
+    Return, Switch, Print, Cout,
     Binary, Unary, IntLit, FloatLit, BoolLit, Ident,
     Index, Call, Function      // bonus: a[i], f(x, y), int f(int x) { ... }
 };
@@ -193,13 +193,6 @@ struct FunctionNode : Node {
     BlockNode* body;
     FunctionNode(Type t, const std::string& n, BlockNode* b, int l)
         : Node(NodeKind::Function, l), retType(t), name(n), body(b) {}
-    void print(std::ostream& os, int indent) const;
-};
-
-// 'cin >> a >> b[i];'  Needs #include <iostream>. Each target is an Ident or (bonus) an Index.
-struct CinNode : Node {
-    std::vector<Node*> vars;
-    CinNode(int l) : Node(NodeKind::Cin, l) {}
     void print(std::ostream& os, int indent) const;
 };
 
