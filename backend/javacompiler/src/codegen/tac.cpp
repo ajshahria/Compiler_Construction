@@ -262,7 +262,13 @@ private:
         if (node->kind == "return") {
             if (inMethod) {
                 if (node->children.empty()) out << "return\n";
-                else out << "return " << generateExpression(node->children[0]) << '\n';
+                else {
+                    // Generate the value first: it writes its own instructions to `out`,
+                    // which must come before the 'return' line (C++17 evaluates `out << a`
+                    // before the call in `out << a << f()`).
+                    std::string value = generateExpression(node->children[0]);
+                    out << "return " << value << '\n';
+                }
             } else {                          // main: go to its end
                 if (mainEndLabel.empty()) mainEndLabel = newLabel();
                 out << "goto " << mainEndLabel << '\n';
