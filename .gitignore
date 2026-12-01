@@ -38,3 +38,7 @@ node_modules/
 frontend/dist/
 *.tsbuildinfo
 .venv/
+
+
+# --- CLAUDE SKILL -----
+CLAUDE.md
