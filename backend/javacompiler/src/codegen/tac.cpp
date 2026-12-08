@@ -41,6 +41,11 @@
  *     t2 = call f 1      call f with the last 1 param (call f 1: no value used)
  * a.length is the array's size, a constant. A return in main jumps to the end
  * of main.
+ *
+ * char and String (bonus): constants keep their quotes ('A', "Hello, ");
+ * s + x is an ordinary +, which the back end joins as text because s is a
+ * String. sc.next() and sc.next().charAt(0) become read x (one word, or one
+ * character for a char), sc.nextLine() becomes readl x (the rest of the line).
  */
 #include "codegen/tac.h"
 
@@ -86,6 +91,16 @@ private:
         std::string temp = newTemp();
         out << temp << " = call " << node->text << ' ' << args.size() << '\n';
         return temp;
+    }
+
+    // The TAC that reads input for sc.nextInt() and the like: readl for
+    // nextLine (the rest of the line), readc for next().charAt(0) (a word,
+    // keeping its first character), read for the others (one word).
+    static std::string readInstruction(Node* read) {
+        const std::string& call = read->text;
+        if (!read->children.empty()) return "readc ";
+        bool line = call.size() >= 9 && call.compare(call.size() - 9, 9, ".nextLine") == 0;
+        return line ? "readl " : "read ";
     }
 
     // Generate temporary variable
@@ -290,7 +305,7 @@ private:
         }
         if (node->kind == "assign_index") {
             std::string index = generateExpression(node->children[0]);
-            if (node->children[1]->kind == "read") {
+            if (node->children[1]->kind == "read") {   // a char[] element: read a[i]
                 out << "read " << node->tacName << '[' << index << "]\n";
                 return;
             }
@@ -312,7 +327,7 @@ private:
         if (node->kind == "decl") {
 
             if (node->children.size() > 1 && node->children[1]->kind == "read") {
-                out << "read " << node->tacName << '\n';   // int n = sc.nextInt();
+                out << readInstruction(node->children[1]) << node->tacName << '\n';   // int n = sc.nextInt();
             } else if (node->children.size() > 1) {
 
                 std::string result =
@@ -327,7 +342,7 @@ private:
 
         // Assignment
         if (node->kind == "assign" && node->children[0]->kind == "read") {
-            out << "read " << node->tacName << '\n';       // n = sc.nextInt();
+            out << readInstruction(node->children[0]) << node->tacName << '\n';   // n = sc.nextInt();
             return;
         }
 

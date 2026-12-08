@@ -1,0 +1,11 @@
+exit 1
+line 11: semantic error: invalid expression: '==' on a String compares references; compare strings with .equals() (not supported in this language)
+line 12: semantic error: String[] arrays are not supported (array 'names')
+line 13: semantic error: type mismatch: cannot initialize int variable 'n' with a String value
+line 15: semantic error: type mismatch: cannot initialize char variable 'c' with an int value
+line 16: semantic error: type mismatch: sc.next() reads a String, but 'd' is a char (use sc.next().charAt(0))
+line 17: semantic error: type mismatch: sc.next().charAt(0) reads a char, but 'w' is a String (use sc.next())
+line 18: semantic error: unsupported read sc.next().charAt(1): the only charAt is sc.next().charAt(0), which reads a char
+line 19: semantic error: invalid expression: operator '-' needs numeric operands, got String and int
+line 21: semantic error: variable 'g' might not have been initialized
+Compilation failed: 9 semantic error(s).

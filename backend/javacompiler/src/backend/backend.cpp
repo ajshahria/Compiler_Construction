@@ -18,6 +18,10 @@
 #define MAX_STEPS   10000000L    /* the interpreter stops an endless loop */
 #define MAX_OUTPUT  (1 << 20)    /* and a program that prints more than 1 MB */
 #define MAX_CALLS   10000        /* and a recursion that goes this deep */
+#define OPD_LEN     256          /* operand text: a name, or a string constant's characters */
+#define OPD_TEXT    (4 * OPD_LEN + 4)              /* an operand written as TAC text */
+#define LINE_LEN    (3 * OPD_TEXT + 32)            /* one TAC line */
+#define MAX_STRINGS (64L << 20)  /* the interpreter's memory for string values */
 
 /* ------------------------------------------------------------------ */
 /* Growing text buffer                                                  */
@@ -78,12 +82,12 @@ static char *text_take(Text *t)
 /* Intermediate representation                                         */
 /* ------------------------------------------------------------------ */
 
-typedef enum { OPD_NONE, OPD_NAME, OPD_INT, OPD_FLOAT, OPD_BOOL } OperandKind;
+typedef enum { OPD_NONE, OPD_NAME, OPD_INT, OPD_FLOAT, OPD_BOOL, OPD_CHAR, OPD_STR } OperandKind;
 
 typedef struct {
     OperandKind kind;
-    char name[NAME_LEN];   /* OPD_NAME */
-    long long iv;          /* OPD_INT value, or 0/1 for OPD_BOOL */
+    char name[OPD_LEN];    /* OPD_NAME; OPD_STR: the characters (escapes resolved) */
+    long long iv;          /* OPD_INT value, 0/1 for OPD_BOOL, the code of an OPD_CHAR */
     double fv;             /* OPD_FLOAT value */
     TacType type;
     int slot;              /* OPD_NAME: index into the program's cell table */
@@ -105,7 +109,12 @@ typedef enum {
     OP_RETURN,    /* return a          (a may be absent)                 */
     OP_ENDFUNC,   /* endfunc                                             */
     OP_PARAM,     /* param a                                             */
-    OP_CALL       /* result = call label count   (result may be absent)  */
+    OP_CALL,      /* result = call label count   (result may be absent)  */
+    OP_OUTC,      /* outc a            printf %c                         */
+    OP_OUTSA,     /* outsa a           printf %s of char array a         */
+    OP_READS,     /* reads result      one word into char array result   */
+    OP_READL,     /* readl result      the rest of the line into a string */
+    OP_READC      /* readc result      one word, keeping its first character (Java next().charAt(0)) */
 } OpCode;
 
 /* Operator text for OP_ADD .. OP_NOT, indexed by OpCode. */
@@ -147,13 +156,14 @@ static int is_compare(OpCode op) { return op >= OP_LT && op <= OP_NE; }
 static int defines_result(const Instr *in)
 {
     OpCode op = in->op;
-    return op == OP_ASSIGN || op == OP_READ || op == OP_NEG || op == OP_NOT || is_binary(op)
-        || op == OP_LOAD || op == OP_FORMAL || (op == OP_CALL && in->result.kind == OPD_NAME);
+    return op == OP_ASSIGN || op == OP_READ || op == OP_READL || op == OP_READC || op == OP_NEG || op == OP_NOT
+        || is_binary(op) || op == OP_LOAD || op == OP_FORMAL || (op == OP_CALL && in->result.kind == OPD_NAME);
 }
 static int is_jump(OpCode op) { return op == OP_GOTO || op == OP_IFFALSE || op == OP_IFTRUE; }
+/* A constant the optimizer may fold (a char counts as its code; strings are never folded). */
 static int is_const(const Operand *o)
 {
-    return o->kind == OPD_INT || o->kind == OPD_FLOAT || o->kind == OPD_BOOL;
+    return o->kind == OPD_INT || o->kind == OPD_FLOAT || o->kind == OPD_BOOL || o->kind == OPD_CHAR;
 }
 
 static int cell_find(const TacProgram *p, const char *name)
@@ -214,11 +224,24 @@ static Operand make_bool(int v)
     return o;
 }
 
+/* a char is 8-bit and signed, like char in C on x86 */
+static long long wrap8(long long v) { return (long long)(signed char)(unsigned char)(uint64_t)v; }
+
+static Operand make_char(long long code)
+{
+    Operand o;
+    memset(&o, 0, sizeof o);
+    o.kind = OPD_CHAR; o.iv = wrap8(code); o.type = TAC_CHAR; o.slot = -1;
+    return o;
+}
+
 /* A constant converted to the type of the variable it is stored in. */
 static Operand convert_const(const Operand *c, TacType type)
 {
     if (type == TAC_FLOAT && c->kind != OPD_FLOAT) return make_float((double)c->iv);
     if (type == TAC_INT && c->kind == OPD_FLOAT)   return make_int((long long)c->fv);
+    if (type == TAC_INT && c->kind == OPD_CHAR)    return make_int(c->iv);
+    if (type == TAC_CHAR && c->kind != OPD_CHAR)   return make_char(c->kind == OPD_FLOAT ? (long long)c->fv : c->iv);
     if (type == TAC_BOOL && c->kind != OPD_BOOL)   return make_bool(c->kind == OPD_FLOAT ? c->fv != 0 : c->iv != 0);
     return *c;
 }
@@ -235,20 +258,70 @@ static void float_text(double v, char *buf, size_t size)
         strncat(buf, ".0", size - strlen(buf) - 1);
 }
 
+/* Characters as a quoted TAC constant: 'A' or "text", with C escapes
+ * (\n \t \r \\ and the quote; any other unusual character in octal). */
+static void quote_text(const char *chars, size_t len, char quote, char *buf, size_t size)
+{
+    size_t n = 0;
+    buf[n++] = quote;
+    for (size_t k = 0; k < len && n + 6 < size; k++) {
+        unsigned char c = (unsigned char)chars[k];
+        if (c == '\n')                    n += (size_t)sprintf(buf + n, "\\n");
+        else if (c == '\t')               n += (size_t)sprintf(buf + n, "\\t");
+        else if (c == '\r')               n += (size_t)sprintf(buf + n, "\\r");
+        else if (c == '\\' || c == quote) n += (size_t)sprintf(buf + n, "\\%c", c);
+        else if (c < 32 || c > 126)       n += (size_t)sprintf(buf + n, "\\%03o", c);
+        else                              buf[n++] = (char)c;
+    }
+    buf[n++] = quote;
+    buf[n] = '\0';
+}
+
+/* One character of a quoted constant at *s, plain or escaped; moves *s
+ * past it. Returns -1 for an escape it does not know. */
+static int decode_char(const char **s)
+{
+    const char *p = *s;
+    int c;
+    if (*p != '\\') {
+        *s = p + 1;
+        return (unsigned char)*p;
+    }
+    p++;
+    switch (*p) {
+    case 'n':  c = '\n'; p++; break;
+    case 't':  c = '\t'; p++; break;
+    case 'r':  c = '\r'; p++; break;
+    case '\\': case '\'': case '"': c = *p++; break;
+    default:
+        if (*p < '0' || *p > '7')
+            return -1;
+        c = 0;
+        for (int k = 0; k < 3 && *p >= '0' && *p <= '7'; k++)    /* \0, \101 */
+            c = c * 8 + (*p++ - '0');
+        c &= 0xFF;
+    }
+    *s = p;
+    return c;
+}
+
 static void operand_text(const Operand *o, char *buf, size_t size)
 {
+    char c;
     switch (o->kind) {
     case OPD_NAME:  snprintf(buf, size, "%s", o->name); break;
     case OPD_INT:   snprintf(buf, size, "%ld", (long)o->iv); break;   /* fits: ints are 32-bit */
     case OPD_FLOAT: float_text(o->fv, buf, size); break;
     case OPD_BOOL:  snprintf(buf, size, "%s", o->iv ? "true" : "false"); break;
+    case OPD_CHAR:  c = (char)o->iv; quote_text(&c, 1, '\'', buf, size); break;
+    case OPD_STR:   quote_text(o->name, strlen(o->name), '"', buf, size); break;
     default:        buf[0] = '\0';
     }
 }
 
 static void instr_text(const Instr *in, char *buf, size_t size)
 {
-    char r[NAME_LEN], a[NAME_LEN], b[NAME_LEN];
+    char r[OPD_TEXT], a[OPD_TEXT], b[OPD_TEXT];
     operand_text(&in->result, r, sizeof r);
     operand_text(&in->a, a, sizeof a);
     operand_text(&in->b, b, sizeof b);
@@ -268,6 +341,11 @@ static void instr_text(const Instr *in, char *buf, size_t size)
     case OP_LOAD:    snprintf(buf, size, "%s = %s[%s]", r, a, b); break;
     case OP_STORE:   snprintf(buf, size, "%s[%s] = %s", r, a, b); break;
     case OP_READA:   snprintf(buf, size, "read %s[%s]", r, a); break;
+    case OP_OUTC:    snprintf(buf, size, "outc %s", a); break;
+    case OP_OUTSA:   snprintf(buf, size, "outsa %s", a); break;
+    case OP_READS:   snprintf(buf, size, "reads %s", r); break;
+    case OP_READL:   snprintf(buf, size, "readl %s", r); break;
+    case OP_READC:   snprintf(buf, size, "readc %s", r); break;
     case OP_FUNC:    snprintf(buf, size, "func %s:", in->label); break;
     case OP_FORMAL:  snprintf(buf, size, "formal %s", r); break;
     case OP_RETURN:  snprintf(buf, size, in->a.kind == OPD_NONE ? "return" : "return %s", a); break;
@@ -285,6 +363,30 @@ static int parse_operand(const char *token, Operand *o)
 {
     memset(o, 0, sizeof *o);
     o->slot = -1;
+    if (token[0] == '\'' || token[0] == '"') {      /* 'A'  or  "text" */
+        char quote = token[0];
+        const char *s = token + 1;
+        size_t n = 0;
+        while (*s != quote) {
+            if (*s == '\0' || n + 1 >= OPD_LEN)
+                return 0;
+            int c = decode_char(&s);
+            if (c < 0)
+                return 0;
+            if (quote == '\'') {
+                *o = make_char(c);
+                return *s == '\'' && s[1] == '\0';
+            }
+            if (c != 0)                             /* "\0" ends a C string: not kept */
+                o->name[n++] = (char)c;
+        }
+        if (quote == '\'' || s[1] != '\0')          /* '' is not a char */
+            return 0;
+        o->name[n] = '\0';
+        o->kind = OPD_STR;
+        o->type = TAC_STRING;
+        return 1;
+    }
     if (strlen(token) >= NAME_LEN)
         return 0;
     if (strcmp(token, "true") == 0 || strcmp(token, "false") == 0) {
@@ -362,8 +464,21 @@ static int parse_line(char *line, Instr *in)
         return 1;
     }
 
-    for (char *t = strtok(line, " \t\r"); t != NULL && n < 8; t = strtok(NULL, " \t\r"))
-        tok[n++] = t;
+    /* split at spaces, but a quoted constant ('  ' or "a b") is one token */
+    for (char *s = line; n < 8; ) {
+        while (*s == ' ' || *s == '\t' || *s == '\r') s++;
+        if (*s == '\0')
+            break;
+        tok[n++] = s;
+        if (*s == '\'' || *s == '"') {
+            char quote = *s++;
+            while (*s != '\0' && *s != quote)
+                s += s[0] == '\\' && s[1] != '\0' ? 2 : 1;
+            if (*s == quote) s++;
+        }
+        while (*s != '\0' && *s != ' ' && *s != '\t' && *s != '\r') s++;
+        if (*s != '\0') *s++ = '\0';
+    }
 
     size_t len = n == 1 ? strlen(tok[0]) : 0;
     if (n == 1 && len > 1 && len < NAME_LEN && tok[0][len - 1] == ':') {
@@ -390,9 +505,15 @@ static int parse_line(char *line, Instr *in)
         in->op = OP_READA;
         return parse_element(tok[1], &in->result, &in->a);
     }
-    if (n == 2 && strcmp(tok[0], "read") == 0) {
-        in->op = OP_READ;
+    if (n == 2 && (strcmp(tok[0], "read") == 0 || strcmp(tok[0], "reads") == 0
+                   || strcmp(tok[0], "readl") == 0 || strcmp(tok[0], "readc") == 0)) {
+        in->op = tok[0][4] == 's' ? OP_READS : tok[0][4] == 'l' ? OP_READL
+               : tok[0][4] == 'c' ? OP_READC : OP_READ;
         return parse_operand(tok[1], &in->result) && in->result.kind == OPD_NAME;
+    }
+    if (n == 2 && (strcmp(tok[0], "outc") == 0 || strcmp(tok[0], "outsa") == 0)) {
+        in->op = tok[0][3] == 'c' ? OP_OUTC : OP_OUTSA;
+        return parse_operand(tok[1], &in->a) && (in->op == OP_OUTC || in->a.kind == OPD_NAME);
     }
     if (n == 2 && strcmp(tok[0], "func") == 0) {
         size_t flen = strlen(tok[1]);
@@ -485,17 +606,27 @@ static void resolve_types(TacProgram *p)
     const char *function = "";      /* the func ... endfunc block we are in */
     for (int i = 0; i < p->count; i++) {
         Instr *in = &p->code[i];
-        TacType a = in->a.kind != OPD_NONE ? operand_type(p, &in->a) : TAC_INT;
-        TacType b = in->b.kind != OPD_NONE ? operand_type(p, &in->b) : TAC_INT;
-        TacType value = a;    /* type of the value the instruction produces */
+        TacType ra = in->a.kind != OPD_NONE ? operand_type(p, &in->a) : TAC_INT;
+        TacType rb = in->b.kind != OPD_NONE ? operand_type(p, &in->b) : TAC_INT;
+        TacType a = ra == TAC_CHAR ? TAC_INT : ra;   /* in arithmetic a char is its code */
+        TacType b = rb == TAC_CHAR ? TAC_INT : rb;
+        int text = ra == TAC_STRING || rb == TAC_STRING;
+        TacType value = ra;   /* type of the value the instruction produces */
 
-        if (in->op >= OP_ADD && in->op <= OP_MOD) {
+        if (in->op == OP_ADD && text) {              /* string + anything: joined text */
+            in->ty = value = TAC_STRING;
+        } else if (in->op >= OP_ADD && in->op <= OP_MOD) {
             in->ty = (a == TAC_FLOAT || b == TAC_FLOAT) ? TAC_FLOAT : TAC_INT;
             value = in->ty;
         } else if (is_compare(in->op)) {
-            in->ty = (a == TAC_FLOAT || b == TAC_FLOAT) ? TAC_FLOAT
+            in->ty = text ? TAC_STRING
+                   : (a == TAC_FLOAT || b == TAC_FLOAT) ? TAC_FLOAT
                    : (a == TAC_BOOL && b == TAC_BOOL) ? TAC_BOOL : TAC_INT;
             value = TAC_BOOL;
+        } else if (in->op == OP_NEG) {
+            value = in->ty = a;
+        } else if (in->op == OP_READL || in->op == OP_READC) {
+            value = in->ty = in->op == OP_READL ? TAC_STRING : TAC_CHAR;
         } else if (in->op == OP_AND || in->op == OP_OR || in->op == OP_NOT) {
             in->ty = TAC_BOOL;
             value = TAC_BOOL;
@@ -503,7 +634,7 @@ static void resolve_types(TacProgram *p)
             int f = cell_find(p, in->label);     /* the value has the function's return type */
             value = in->ty = f >= 0 ? p->cells[f].type : TAC_INT;
         } else {
-            in->ty = a;       /* assign, negate, print, if, a[i] (the element type) */
+            in->ty = ra;      /* assign, print, if, a[i] (the element type) */
         }
 
         if (in->op == OP_FUNC)                  /* temporaries defined from here on are its locals */
@@ -511,7 +642,7 @@ static void resolve_types(TacProgram *p)
         else if (in->op == OP_ENDFUNC)
             function = "";
 
-        if (in->op == OP_STORE || in->op == OP_READA) {   /* the array */
+        if (in->op == OP_STORE || in->op == OP_READA || in->op == OP_READS) {   /* the array */
             operand_type(p, &in->result);
             in->ty = in->result.type;           /* the value converts to the element type */
         }
@@ -525,7 +656,8 @@ static void resolve_types(TacProgram *p)
             }
             in->result.slot = k;
             in->result.type = p->cells[k].type;
-            if (in->op == OP_ASSIGN || in->op == OP_READ || in->op == OP_FORMAL)
+            if (in->op == OP_ASSIGN || in->op == OP_READ || in->op == OP_READL || in->op == OP_READC
+                || in->op == OP_FORMAL)
                 in->ty = in->result.type;   /* the copy converts to the variable's type */
         }
     }
@@ -593,7 +725,7 @@ void tac_free(TacProgram *p)
 char *tac_text(const TacProgram *p)
 {
     Text t = { NULL, 0, 0 };
-    char line[3 * NAME_LEN + 32];
+    char line[LINE_LEN];
     for (int i = 0; i < p->count; i++) {
         if (p->code[i].op == OP_OUTS) {           /* the text can be longer than a line buffer */
             text_add(&t, "outs \"%s\"\n", p->code[i].str);
@@ -821,28 +953,92 @@ void tac_optimize(TacProgram *p)
 
 typedef struct {
     TacType ty;
-    long long iv;    /* int, or 0/1 for bool */
+    long long iv;    /* int, 0/1 for bool, the code of a char */
     double fv;       /* float */
+    const char *sv;  /* string: its text (in the string pool or a constant) */
 } Value;
+
+static Value zero_value(TacType type)
+{
+    Value v;
+    v.ty = type; v.iv = 0; v.fv = 0; v.sv = "";
+    return v;
+}
 
 static Value const_value(const Operand *o)
 {
-    Value v;
-    v.ty = o->type; v.iv = o->iv; v.fv = o->fv;
+    Value v = zero_value(o->type);
+    v.iv = o->iv; v.fv = o->fv;
+    if (o->kind == OPD_STR) v.sv = o->name;
     return v;
 }
 
 static double as_double(Value v) { return v.ty == TAC_FLOAT ? v.fv : (double)v.iv; }
 
+/* The texts of the string values made while the program runs; all freed
+ * when it ends. */
+static char **pool;
+static int pool_count, pool_cap;
+static long pool_bytes;
+
+/* Room for a string of len characters, or NULL past the memory limit. */
+static char *pool_new(size_t len)
+{
+    if (pool_bytes + (long)len + 1 > MAX_STRINGS)
+        return NULL;
+    if (pool_count == pool_cap) {
+        pool_cap = pool_cap ? pool_cap * 2 : 64;
+        pool = (char **)xrealloc(pool, (size_t)pool_cap * sizeof(char *));
+    }
+    pool_bytes += (long)len + 1;
+    return pool[pool_count++] = (char *)xalloc(len + 1);
+}
+
+static void pool_free(void)
+{
+    for (int k = 0; k < pool_count; k++)
+        free(pool[k]);
+    free(pool);
+    pool = NULL;
+    pool_count = pool_cap = 0;
+    pool_bytes = 0;
+}
+
+/* A value as text, the way Java's string + shows it (a char as its character). */
+static void value_text(Value v, char *buf, size_t size)
+{
+    if (v.ty == TAC_FLOAT)     float_text(v.fv, buf, size);
+    else if (v.ty == TAC_BOOL) snprintf(buf, size, "%s", v.iv ? "true" : "false");
+    else if (v.ty == TAC_CHAR) snprintf(buf, size, "%c", (char)v.iv);
+    else                       snprintf(buf, size, "%ld", (long)v.iv);
+}
+
+/* a + b as text, or NULL past the memory limit. */
+static const char *join_text(Value a, Value b)
+{
+    char ta[64], tb[64];
+    const char *x = a.ty == TAC_STRING ? a.sv : (value_text(a, ta, sizeof ta), ta);
+    const char *y = b.ty == TAC_STRING ? b.sv : (value_text(b, tb, sizeof tb), tb);
+    size_t lx = strlen(x), ly = strlen(y);
+    char *r = pool_new(lx + ly);
+    if (r == NULL)
+        return NULL;
+    memcpy(r, x, lx);
+    memcpy(r + lx, y, ly + 1);
+    return r;
+}
+
 /* Stores into a declared variable converting to its type, like the
  * assignment in the source program. */
 static Value convert_value(Value v, TacType type)
 {
-    Value r;
-    r.ty = type; r.iv = 0; r.fv = 0;
-    if (type == TAC_FLOAT)     r.fv = as_double(v);
-    else if (type == TAC_BOOL) r.iv = v.ty == TAC_FLOAT ? v.fv != 0 : v.iv != 0;
-    else                       r.iv = v.ty == TAC_FLOAT ? (long long)v.fv : v.iv;
+    Value r = zero_value(type);
+    if (type == TAC_FLOAT)       r.fv = as_double(v);
+    else if (type == TAC_BOOL)   r.iv = v.ty == TAC_FLOAT ? v.fv != 0 : v.iv != 0;
+    else if (type == TAC_STRING) r.sv = v.ty == TAC_STRING ? v.sv : "";
+    else                         r.iv = v.ty == TAC_FLOAT ? (long long)v.fv : v.iv;
+    if (type == TAC_CHAR)
+        r.iv = wrap8(r.iv);
     return r;
 }
 
@@ -880,12 +1076,27 @@ static int label_index(const TacProgram *p, const char *label)
 static void read_value(TacType type, Value *r, const char **runtime_error)
 {
     static char message[160];
-    const char *want = type == TAC_FLOAT ? "a float" : type == TAC_BOOL ? "a bool (true or false)" : "an int";
-    char word[64], *end;
-    r->ty = type; r->iv = 0; r->fv = 0;
-    if (scanf("%63s", word) != 1) {
+    static char word[4096];
+    const char *want = type == TAC_FLOAT ? "a float" : type == TAC_BOOL ? "a bool (true or false)"
+                     : type == TAC_CHAR ? "a char" : type == TAC_STRING ? "a word" : "an int";
+    char *end, c;
+    *r = zero_value(type);
+    /* a char is the next character that is not a space, anything else a word */
+    if ((type == TAC_CHAR ? scanf(" %c", &c) : scanf("%4095s", word)) != 1) {
         snprintf(message, sizeof message, "Runtime error: no more input (the program wanted %s)", want);
         *runtime_error = message;
+        return;
+    }
+    if (type == TAC_CHAR) {
+        r->iv = wrap8(c);
+        return;
+    }
+    if (type == TAC_STRING) {
+        char *s = pool_new(strlen(word));
+        if (s == NULL)
+            *runtime_error = "Runtime error: out of memory for strings";
+        else
+            r->sv = strcpy(s, word);
         return;
     }
     int ok;
@@ -901,9 +1112,30 @@ static void read_value(TacType type, Value *r, const char **runtime_error)
         r->iv = type == TAC_BOOL ? v != 0 : wrap32(v);
     }
     if (!ok) {
-        snprintf(message, sizeof message, "Runtime error: the input '%s' is not %s", word, want);
+        snprintf(message, sizeof message, "Runtime error: the input '%.60s' is not %s", word, want);
         *runtime_error = message;
     }
+}
+
+/* readl x: the rest of the current input line (Java's nextLine). */
+static void read_line(Value *r, const char **runtime_error)
+{
+    Text line = { NULL, 0, 0 };
+    int c = getchar();
+    *r = zero_value(TAC_STRING);
+    if (c == EOF) {
+        *runtime_error = "Runtime error: no more input (the program wanted a line)";
+        return;
+    }
+    for (; c != EOF && c != '\n'; c = getchar())
+        if (c != '\r' && line.len < MAX_OUTPUT)
+            text_add(&line, "%c", c);
+    char *s = pool_new(line.len);
+    if (s == NULL)
+        *runtime_error = "Runtime error: out of memory for strings";
+    else
+        r->sv = strcpy(s, text_take(&line));
+    free(line.data);
 }
 
 /* Index of the instruction `func name:`, or -1. */
@@ -984,8 +1216,8 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
     int cells = p->cell_count ? p->cell_count : 1;
     Value *mem = (Value *)xalloc((size_t)cells * sizeof(Value));
     Value **arrays = (Value **)xalloc((size_t)cells * sizeof(Value *));
-    for (int k = 0; k < p->cell_count; k++) {     /* every variable starts at 0 */
-        mem[k].ty = p->cells[k].type; mem[k].iv = 0; mem[k].fv = 0;
+    for (int k = 0; k < p->cell_count; k++) {     /* every variable starts at 0 (a string at "") */
+        mem[k] = zero_value(p->cells[k].type);
         arrays[k] = NULL;
         if (p->cells[k].length > 0) {
             arrays[k] = (Value *)xalloc((size_t)p->cells[k].length * sizeof(Value));
@@ -1022,7 +1254,7 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
         Value a, b, r;
         a = in->a.kind == OPD_NAME ? mem[in->a.slot] : const_value(&in->a);
         b = in->b.kind == OPD_NAME ? mem[in->b.slot] : const_value(&in->b);
-        r.ty = TAC_INT; r.iv = 0; r.fv = 0;
+        r = zero_value(TAC_INT);
 
         switch (in->op) {
         case OP_LABEL:
@@ -1043,17 +1275,62 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
         case OP_PRINT:
             if (a.ty == TAC_FLOAT)     text_add(&out, "%g\n", a.fv);
             else if (a.ty == TAC_BOOL) text_add(&out, "%s\n", a.iv ? "true" : "false");
+            else if (a.ty == TAC_CHAR) text_add(&out, "%c\n", (char)a.iv);
+            else if (a.ty == TAC_STRING) text_add(&out, "%s\n", a.sv);
             else                       text_add(&out, "%ld\n", (long)a.iv);
             continue;
+        case OP_OUTC:                     /* printf %c */
+            if ((char)a.iv != '\0') text_add(&out, "%c", (char)a.iv);
+            continue;
+        case OP_OUTSA: {                  /* printf %s: the char array up to its '\0' */
+            const Value *chars = arrays[in->a.slot];
+            for (int e = 0; chars != NULL && e < p->cells[in->a.slot].length && chars[e].iv != 0; e++)
+                text_add(&out, "%c", (char)chars[e].iv);
+            continue;
+        }
+        case OP_READS: {                  /* scanf %s: one word, then '\0' */
+            static char word[4096];
+            const Cell *c = &p->cells[in->result.slot];
+            Value *chars = arrays[in->result.slot];
+            if (scanf("%4095s", word) != 1) {
+                *runtime_error = "Runtime error: no more input (the program wanted a word)";
+                break;
+            }
+            size_t len = strlen(word);
+            if (chars == NULL || (long)len + 1 > c->length) {
+                snprintf(message, sizeof message,
+                         "Runtime error: the input '%.40s' (%ld characters) does not fit in char array '%s' of size %d",
+                         word, (long)len, c->name, c->length);
+                *runtime_error = message;
+                break;
+            }
+            for (size_t e = 0; e <= len; e++) {
+                chars[e] = zero_value(TAC_CHAR);
+                chars[e].iv = wrap8(word[e]);
+            }
+            continue;
+        }
+        case OP_READL:
+            read_line(&r, runtime_error);
+            break;
+        case OP_READC:                    /* the whole word is used up; its first character is kept */
+            read_value(TAC_STRING, &r, runtime_error);
+            if (*runtime_error == NULL) {
+                long long first = r.sv[0];
+                r = zero_value(TAC_CHAR);
+                r.iv = wrap8(first);
+            }
+            break;
         case OP_OUTS: {                   /* printf text */
             char *text = unescape(in->str);
             text_add(&out, "%s", text);
             free(text);
             continue;
         }
-        case OP_OUT:                      /* printf %d / %g: like C, a bool prints as 0 or 1 */
-            if (a.ty == TAC_FLOAT) text_add(&out, "%g", a.fv);
-            else                   text_add(&out, "%ld", (long)a.iv);
+        case OP_OUT:                      /* printf %d / %g: like C, a bool prints as 0 or 1, a char as its code */
+            if (a.ty == TAC_FLOAT)       text_add(&out, "%g", a.fv);
+            else if (a.ty == TAC_STRING) text_add(&out, "%s", a.sv);
+            else                         text_add(&out, "%ld", (long)a.iv);
             continue;
         case OP_OUTF:                     /* printf %f / %.Nf */
             text_add(&out, "%.*f", in->precision, as_double(a));
@@ -1130,8 +1407,7 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
             int v = 0;
             for (int k = 0; k < fl->slot_count; k++) {
                 int slot = fl->slots[k];
-                Value zero;
-                zero.ty = p->cells[slot].type; zero.iv = 0; zero.fv = 0;
+                Value zero = zero_value(p->cells[slot].type);
                 if (arrays[slot] != NULL) {
                     for (int e = 0; e < p->cells[slot].length; e++) {
                         f->saved[v++] = arrays[slot][e];
@@ -1192,7 +1468,16 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
             r.ty = TAC_BOOL; r.iv = !a.iv;
             break;
         default:
-            if (in->op == OP_AND || in->op == OP_OR) {
+            if (in->ty == TAC_STRING && in->op == OP_ADD) {        /* joined text */
+                r.ty = TAC_STRING;
+                r.sv = join_text(a, b);
+                if (r.sv == NULL)
+                    *runtime_error = "Runtime error: out of memory for strings";
+            } else if (in->ty == TAC_STRING) {                     /* == / != of two strings */
+                int same = a.ty == TAC_STRING && b.ty == TAC_STRING && strcmp(a.sv, b.sv) == 0;
+                r.ty = TAC_BOOL;
+                r.iv = in->op == OP_EQ ? same : in->op == OP_NE ? !same : 0;
+            } else if (in->op == OP_AND || in->op == OP_OR) {
                 r.ty = TAC_BOOL;
                 r.iv = in->op == OP_AND ? (a.iv && b.iv) : (a.iv || b.iv);
             } else if (in->ty == TAC_FLOAT) {
@@ -1258,6 +1543,7 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
     function_locals_free(locals, function_count);
     free(mem);
     free(target);
+    pool_free();
     return text_take(&out);
 }
 
@@ -1276,6 +1562,7 @@ typedef struct {
     const char **strings; /* printf text pool .LS0, .LS1, ... (C escapes kept) */
     int string_count, string_cap;
     int uses_printf;      /* a printf piece was emitted: add its formats to .data */
+    int uses_char;        /* a char is printed or read: add the %c formats */
     const TacProgram *program;
     int pc;               /* index of the instruction being translated */
     const char *function; /* the function being translated ("" in main) */
@@ -1326,9 +1613,11 @@ static void emit_out(Asm *g, const Instr *in)
         asm_ins(g, "addl", "$16", "%esp");
         return;
     }
-    int_operand(&in->a, a, sizeof a);              /* int, and bool as 0/1 */
+    int_operand(&in->a, a, sizeof a);              /* int, bool as 0/1, char as its code */
+    if (in->op == OP_OUTC)
+        g->uses_char = 1;
     asm_ins(g, "pushl", a, NULL);
-    asm_ins(g, "pushl", "$.Lfmt_int_n", NULL);
+    asm_ins(g, "pushl", in->op == OP_OUTC ? "$.Lfmt_char_n" : "$.Lfmt_int_n", NULL);
     asm_ins(g, "call", "_printf", NULL);
     asm_ins(g, "addl", "$8", "%esp");
 }
@@ -1480,23 +1769,45 @@ static void emit_print(Asm *g, const Instr *in)
         asm_ins(g, "pushl", "%ecx", NULL);
         asm_ins(g, "pushl", "$.Lfmt_str", NULL);
     } else {
+        if (in->a.type == TAC_CHAR)
+            g->uses_char = 1;
         asm_ins(g, "pushl", a, NULL);
-        asm_ins(g, "pushl", "$.Lfmt_int", NULL);
+        asm_ins(g, "pushl", in->a.type == TAC_CHAR ? "$.Lfmt_char" : "$.Lfmt_int", NULL);
     }
     asm_ins(g, "call", "_printf", NULL);
     asm_ins(g, "addl", "$8", "%esp");
 }
 
-/* read x: scanf("%d" or "%f", &x); a bool is read as a number, then made 0/1. */
+/* scanf format for reading a value of this type */
+static const char *read_format(Asm *g, TacType type)
+{
+    if (type == TAC_CHAR) {
+        g->uses_char = 1;
+        return "$.Lfmt_read_char";
+    }
+    return type == TAC_FLOAT ? "$.Lfmt_read_float" : "$.Lfmt_read_int";
+}
+
+/* After scanf " %c" filled the low byte of a 4-byte cell: the cell holds the
+ * char's (signed) code. */
+static void widen_char(Asm *g, const char *cell)
+{
+    asm_ins(g, "movsbl", cell, "%eax");
+    asm_ins(g, "movl", "%eax", cell);
+}
+
+/* read x: scanf("%d", "%f" or " %c", &x); a bool is read as a number, then made 0/1. */
 static void emit_read(Asm *g, const Instr *in, const char *res)
 {
     char addr[NAME_LEN + 16];
     g->uses_read = 1;
     snprintf(addr, sizeof addr, "$%s", res);
     asm_ins(g, "pushl", addr, NULL);
-    asm_ins(g, "pushl", in->result.type == TAC_FLOAT ? "$.Lfmt_read_float" : "$.Lfmt_read_int", NULL);
+    asm_ins(g, "pushl", read_format(g, in->result.type), NULL);
     asm_ins(g, "call", "_scanf", NULL);
     asm_ins(g, "addl", "$8", "%esp");
+    if (in->result.type == TAC_CHAR)
+        widen_char(g, res);
     if (in->result.type == TAC_BOOL) {
         asm_ins(g, "movl", res, "%eax");
         asm_ins(g, "cmpl", "$0", "%eax");
@@ -1668,7 +1979,7 @@ static void emit_function_exit(Asm *g)
 
 static void emit_instr(Asm *g, const Instr *in)
 {
-    char line[3 * NAME_LEN + 32], res[NAME_LEN + 8], a[NAME_LEN + 8], jump[NAME_LEN + 2];
+    char line[LINE_LEN], res[NAME_LEN + 8], a[NAME_LEN + 8], jump[NAME_LEN + 2];
     if (in->op == OP_OUTS) {
         text_add(&g->text, "    # outs \"%s\"\n", in->str);
         emit_out(g, in);
@@ -1705,6 +2016,8 @@ static void emit_instr(Asm *g, const Instr *in)
         } else {
             int_operand(&in->b, a, sizeof a);
             asm_ins(g, "movl", a, "%eax");
+            if (in->result.type == TAC_CHAR)
+                asm_ins(g, "movsbl", "%al", "%eax");
             asm_ins(g, "movl", "%eax", m);
         }
         return;
@@ -1716,9 +2029,13 @@ static void emit_instr(Asm *g, const Instr *in)
         element_operand(in->result.name, m, sizeof m);
         asm_ins(g, "leal", m, "%eax");
         asm_ins(g, "pushl", "%eax", NULL);
-        asm_ins(g, "pushl", in->result.type == TAC_FLOAT ? "$.Lfmt_read_float" : "$.Lfmt_read_int", NULL);
+        asm_ins(g, "pushl", read_format(g, in->result.type), NULL);
         asm_ins(g, "call", "_scanf", NULL);
         asm_ins(g, "addl", "$8", "%esp");
+        if (in->result.type == TAC_CHAR) {
+            load_index(g, &in->a);
+            widen_char(g, m);
+        }
         if (in->result.type == TAC_BOOL) {
             load_index(g, &in->a);
             asm_ins(g, "movl", m, "%eax");
@@ -1776,6 +2093,7 @@ static void emit_instr(Asm *g, const Instr *in)
         return;
     case OP_OUT:
     case OP_OUTF:
+    case OP_OUTC:
         emit_out(g, in);
         return;
     case OP_ASSIGN:
@@ -1785,9 +2103,13 @@ static void emit_instr(Asm *g, const Instr *in)
         } else if (in->a.type == TAC_FLOAT) {
             load_float(g, &in->a);
             asm_ins(g, "fistpl", res, NULL);
+            if (in->result.type == TAC_CHAR)
+                widen_char(g, res);
         } else {
             int_operand(&in->a, a, sizeof a);
             asm_ins(g, "movl", a, "%eax");
+            if (in->result.type == TAC_CHAR && in->a.type != TAC_CHAR)
+                asm_ins(g, "movsbl", "%al", "%eax");     /* an int stored in a char keeps 8 bits */
             asm_ins(g, "movl", "%eax", res);
         }
         return;
@@ -1828,6 +2150,20 @@ char *tac_assembly(const TacProgram *p, const char *title, char *error, int erro
                          p->code[i].label);
             return NULL;
         }
+    int strings = 0;                          /* strings need a runtime library --asm does not have */
+    for (int i = 0; i < p->count; i++) {
+        const Instr *in = &p->code[i];
+        strings |= in->op == OP_OUTSA || in->op == OP_READS || in->op == OP_READL || in->op == OP_READC
+                || in->ty == TAC_STRING
+                || in->a.kind == OPD_STR || in->b.kind == OPD_STR;
+    }
+    for (int k = 0; k < p->cell_count; k++)
+        strings |= p->cells[k].type == TAC_STRING;
+    if (strings) {
+        if (error != NULL)
+            snprintf(error, (size_t)error_size, "cannot generate assembly: strings are not supported by --asm");
+        return NULL;
+    }
     text_add(&g.text, "_main:\n");
     asm_ins(&g, "pushl", "%ebp", NULL);
     asm_ins(&g, "movl", "%esp", "%ebp");
@@ -1873,6 +2209,11 @@ char *tac_assembly(const TacProgram *p, const char *title, char *error, int erro
         text_add(&out, ".Lfmt_float_n:\n    .asciz \"%%g\"\n");
         text_add(&out, ".Lfmt_prec_n:\n    .asciz \"%%.*f\"\n");
         text_add(&out, ".Lfmt_str_n:\n    .asciz \"%%s\"\n");
+    }
+    if (g.uses_char) {        /* %c formats, only for a program that prints or reads a char */
+        text_add(&out, ".Lfmt_char:\n    .asciz \"%%c\\n\"\n");
+        text_add(&out, ".Lfmt_char_n:\n    .asciz \"%%c\"\n");
+        text_add(&out, ".Lfmt_read_char:\n    .asciz \" %%c\"\n");
     }
     for (int k = 0; k < g.string_count; k++) {
         text_add(&out, ".LS%d:\n", k);

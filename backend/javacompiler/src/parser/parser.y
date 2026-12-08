@@ -12,7 +12,9 @@
  * `bool` and `boolean` name the boolean type. for, do-while, switch and ++/--
  * are bonus features (manual section 14), and so are continue, arrays
  * (int[] a = new int[5]; int[] b = {1, 2}; a[i], a.length) and static
- * methods with parameters, return values and calls. A class holds main and
+ * methods with parameters, return values and calls, and char and String
+ * values ('A', "text", + to join strings, sc.next(), sc.nextLine(),
+ * sc.next().charAt(0)). A class holds main and
  * any number of `static` methods; in the bare form, methods may be written
  * among the statements.
  *
@@ -116,6 +118,8 @@ static Node* declaration(const char* type, char* name, Node* init, int line) {
 %token EQ NE LE GE AND OR INC DEC
 %token CONTINUE RETURN             /* bonus */
 %token <str> LENGTH                /* a.length (the text is the array name) */
+%token CHAR CHARAT                 /* char, sc.next().charAt(0) (bonus) */
+%token <str> STRING_LITERAL CHAR_LITERAL   /* "text" and 'c', quotes kept (bonus) */
 
 %type <type> type result_type
 %type <node> block statements statement expression
@@ -218,6 +222,8 @@ type
     : INT                                    { $$ = "int"; }
     | FLOAT                                  { $$ = "float"; }
     | BOOLEAN                                { $$ = "boolean"; }
+    | CHAR                                   { $$ = "char"; }
+    | STRING                                 { $$ = "String"; }
     ;
 
 statement
@@ -300,6 +306,7 @@ case_clause
     : CASE INT_LITERAL ':' statements        { $$ = makeNode("case", "", @1.first_line, makeNode("literal", $2, @2.first_line), $4); std::free($2); }
     | CASE TRUE ':' statements               { $$ = makeNode("case", "", @1.first_line, makeNode("literal", "true", @2.first_line), $4); }
     | CASE FALSE ':' statements              { $$ = makeNode("case", "", @1.first_line, makeNode("literal", "false", @2.first_line), $4); }
+    | CASE CHAR_LITERAL ':' statements       { $$ = makeNode("case", "", @1.first_line, makeNode("literal", $2, @2.first_line), $4); std::free($2); }
     | DEFAULT ':' statements                 { $$ = makeNode("default", "", @1.first_line, $3); }
     ;
 
@@ -308,8 +315,13 @@ expression
     | FLOAT_LITERAL                          { $$ = makeNode("literal", $1, @1.first_line); std::free($1); }
     | TRUE                                   { $$ = makeNode("literal", "true", @1.first_line); }
     | FALSE                                  { $$ = makeNode("literal", "false", @1.first_line); }
+    | STRING_LITERAL                         { $$ = makeNode("literal", $1, @1.first_line); std::free($1); }
+    | CHAR_LITERAL                           { $$ = makeNode("literal", $1, @1.first_line); std::free($1); }
     | IDENT                                  { $$ = makeNode("id", $1, @1.first_line); std::free($1); }
     | SCANNER_READ '(' ')'                   { $$ = makeNode("read", $1, @1.first_line); std::free($1); }
+    /* sc.next().charAt(0): the first character of the next word (the child is the index) */
+    | SCANNER_READ '(' ')' CHARAT '(' INT_LITERAL ')'
+        { $$ = makeNode("read", $1, @1.first_line, makeNode("literal", $6, @6.first_line)); std::free($1); std::free($6); }
     | IDENT '[' expression ']'               { $$ = makeNode("index", $1, @1.first_line, $3); std::free($1); }
     | LENGTH                                 { $$ = makeNode("length", $1, @1.first_line); std::free($1); }
     | IDENT '(' arguments ')'

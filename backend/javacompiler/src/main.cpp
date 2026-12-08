@@ -108,7 +108,8 @@ int backEnd(const std::string& tac, Mode mode, std::ostream& out) {
     for (const DeclaredName& d : declared) {
         TacVar v;
         v.name = d.tacName.c_str();
-        v.type = d.type == Type::Float ? TAC_FLOAT : d.type == Type::Bool ? TAC_BOOL : TAC_INT;
+        v.type = d.type == Type::Float ? TAC_FLOAT : d.type == Type::Bool ? TAC_BOOL
+               : d.type == Type::Char ? TAC_CHAR : d.type == Type::String ? TAC_STRING : TAC_INT;
         v.length = d.length;
         v.is_function = d.isFunction;
         v.function = d.function.empty() ? nullptr : d.function.c_str();
