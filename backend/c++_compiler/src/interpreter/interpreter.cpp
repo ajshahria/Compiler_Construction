@@ -10,22 +10,30 @@ namespace {
 
 struct Val {
     Type ty;
-    long i;      // int, or 0/1 for bool
+    long i;      // int, 0/1 for bool, the code of a char
     double f;    // float
+    std::string s;   // string
     Val() : ty(TY_INT), i(0), f(0) {}
 };
 
 Val makeInt(long v) { Val x; x.ty = TY_INT; x.i = v; return x; }
 Val makeFloat(double v) { Val x; x.ty = TY_FLOAT; x.f = v; return x; }
 Val makeBool(bool v) { Val x; x.ty = TY_BOOL; x.i = v ? 1 : 0; return x; }
+Val makeChar(long v) { Val x; x.ty = TY_CHAR; x.i = (signed char)v; return x; }   // wraps like a C++ char
+Val makeString(const std::string& v) { Val x; x.ty = TY_STRING; x.s = v; return x; }
 
 double asFloat(const Val& v) { return v.ty == TY_FLOAT ? v.f : (double)v.i; }
 
+// The text of a string or a char (a string joins either).
+std::string asText(const Val& v) { return v.ty == TY_STRING ? v.s : std::string(1, (char)v.i); }
+
 // A value stored into a variable of type t takes that type.
 Val convert(const Val& v, Type t) {
+    if (t == TY_STRING) return makeString(v.ty == TY_CHAR ? asText(v) : v.s);   // a new string: ""
     if (t == TY_FLOAT) return makeFloat(asFloat(v));
     if (t == TY_BOOL) return makeBool(v.ty == TY_FLOAT ? v.f != 0 : v.i != 0);
-    return makeInt(v.ty == TY_FLOAT ? (long)v.f : v.i);
+    long n = v.ty == TY_FLOAT ? (long)v.f : v.i;
+    return t == TY_CHAR ? makeChar(n) : makeInt(n);
 }
 
 std::string formatFloat(double d) {
@@ -97,6 +105,8 @@ private:
             case Operand::IntC: return makeInt(o.iv);
             case Operand::FloatC: return makeFloat(o.fv);
             case Operand::BoolC: return makeBool(o.iv != 0);
+            case Operand::CharC: return makeChar(o.iv);
+            case Operand::StrC: return makeString(o.name);
             case Operand::None: return Val();
             default: break;
         }
@@ -108,9 +118,14 @@ private:
 
     void set(const Operand& o, const Val& v) { home(o).vars[o.name] = convert(v, o.ty); }
 
-    Val& element(const Operand& array, const Val& index) {
+    std::vector<Val>& cells(const Operand& array) {
         std::vector<Val>& a = home(array).arrays[array.name];
         if (a.empty()) a.assign(lengths_[array.name], convert(makeInt(0), array.ty));
+        return a;
+    }
+
+    Val& element(const Operand& array, const Val& index) {
+        std::vector<Val>& a = cells(array);
         if (index.i < 0 || index.i >= (long)a.size()) {
             char buf[128];
             snprintf(buf, sizeof buf, "array index %ld is out of range for '%s' (size %ld)",
@@ -121,9 +136,16 @@ private:
     }
 
     Val readWord(Type t) {
-        const char* want = t == TY_FLOAT ? "a float" : t == TY_BOOL ? "a bool (true, false, 1 or 0)" : "an int";
+        const char* want = t == TY_FLOAT ? "a float" : t == TY_BOOL ? "a bool (true, false, 1 or 0)"
+                         : t == TY_CHAR ? "a char" : t == TY_STRING ? "a word" : "an int";
+        if (t == TY_CHAR) {                 // cin >> c: the next non-space character
+            char c;
+            if (!(in_ >> c)) fail(std::string("no more input (the program wanted ") + want + ")");
+            return makeChar(c);
+        }
         std::string w;
         if (!(in_ >> w)) fail(std::string("no more input (the program wanted ") + want + ")");
+        if (t == TY_STRING) return makeString(w);
         const char* s = w.c_str();
         char* end = NULL;
         if (t == TY_BOOL) {
@@ -143,6 +165,11 @@ private:
     Val binary(Op op, Type ty, const Val& a, const Val& b) {
         if (op == Op::And) return makeBool(a.i && b.i);
         if (op == Op::Or) return makeBool(a.i || b.i);
+        if (ty == TY_STRING) {              // s + t joins, s == t / s != t compare the text
+            if (op == Op::Add) return makeString(asText(a) + asText(b));
+            if (op == Op::Eq) return makeBool(asText(a) == asText(b));
+            if (op == Op::Ne) return makeBool(asText(a) != asText(b));
+        }
         if (ty == TY_FLOAT) {
             double x = asFloat(a), y = asFloat(b);
             switch (op) {
@@ -180,6 +207,8 @@ private:
 
     void write(const Val& v, bool boolAsWord) {
         if (v.ty == TY_FLOAT) out_ << formatFloat(v.f);
+        else if (v.ty == TY_CHAR) out_ << (char)v.i;
+        else if (v.ty == TY_STRING) out_ << v.s;
         else if (v.ty == TY_BOOL && boolAsWord) out_ << (v.i ? "true" : "false");
         else out_ << v.i;   // cout << bool prints 1 or 0
     }
@@ -223,6 +252,24 @@ private:
             case Op::ReadElem: {
                 Val index = get(in.a);
                 element(in.result, index) = readWord(in.result.ty);
+                break;
+            }
+            case Op::ReadStr: {                  // cin >> s: one word and its '\0' must fit in s
+                std::string w;
+                if (!(in_ >> w)) fail("no more input (the program wanted a word)");
+                std::vector<Val>& a = cells(in.result);
+                if (w.size() + 1 > a.size()) {
+                    char buf[160];
+                    snprintf(buf, sizeof buf, "the input '%.40s' (%ld characters) does not fit in char array '%s' of size %ld",
+                             w.c_str(), (long)w.size(), in.result.name.c_str(), (long)a.size());
+                    fail(buf);
+                }
+                for (size_t k = 0; k <= w.size(); k++) a[k] = makeChar(k < w.size() ? w[k] : 0);
+                break;
+            }
+            case Op::OutArr: {                   // cout << s: up to the first '\0'
+                std::vector<Val>& a = cells(in.a);
+                for (size_t k = 0; k < a.size() && a[k].i != 0; k++) out_ << (char)a[k].i;
                 break;
             }
             case Op::Func:                       // reached in order: skip the whole function

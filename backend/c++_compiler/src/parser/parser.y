@@ -15,6 +15,9 @@
  *
  * Bonus: one-dimensional arrays (int a[5]; int b[] = {1, 2}; a[i]) and functions
  * (int f(int x) { ... }, void g() { ... }, calls f(1) as expressions or statements).
+ * Beyond the manual: char ('A'), char arrays (char s[10] = "hi"; cin >> s; cout << s)
+ * and std::string (string s = "hi"; s + t; s == t). A literal "text" or 'c' written
+ * directly in a cout chain stays a plain text item.
  */
 %{
 #include <cstdio>
@@ -64,6 +67,26 @@ static Node* arrayDecl(char* name, long length, CallNode* values, int line) {
     return d;
 }
 
+/* a char array declarator: name[length] = "text" (length 0: the text and its '\0') */
+static Node* textDecl(char* name, long length, char* text, int line) {
+    VarDeclNode* d = new VarDeclNode(TY_ERROR, name, NULL, line);
+    d->hasText = true;
+    d->text = text;
+    d->length = length != 0 ? length : (long)d->text.size() + 1;
+    free(name);
+    free(text);
+    return d;
+}
+
+/* one 'cout << item': a literal "text" or 'c' written directly is printed as text */
+static CoutItem coutItem(Node* e) {
+    CoutItem it; it.kind = 0; it.expr = e;
+    if (e->kind == NodeKind::StrLit) { it.kind = 1; it.text = static_cast<StrLitNode*>(e)->text; }
+    else if (e->kind == NodeKind::CharLit) { it.kind = 1; it.text = std::string(1, (char)static_cast<CharLitNode*>(e)->value); }
+    if (it.kind == 1) { delete e; it.expr = NULL; }
+    return it;
+}
+
 /* give the declarator of 'int a = 2;' its type */
 static Node* finishDecl(Type t, Node* decl) {
     static_cast<VarDeclNode*>(decl)->declType = t;
@@ -94,9 +117,9 @@ static Node* finishDecl(Type t, Node* decl) {
 
 %token KW_INT KW_FLOAT KW_BOOL KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
 %token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
-%token KW_MAIN KW_VOID
+%token KW_MAIN KW_VOID KW_CHAR KW_STRING
 %token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
-%token <ival> INT_LIT
+%token <ival> INT_LIT CHAR_LIT
 %token <fval> FLOAT_LIT
 %token <sval> IDENTIFIER STRING_LIT
 %token LE GE EQ NE AND OR
@@ -213,6 +236,8 @@ type
     : KW_INT                    { $$ = TY_INT; }
     | KW_FLOAT                  { $$ = TY_FLOAT; }
     | KW_BOOL                   { $$ = TY_BOOL; }
+    | KW_CHAR                   { $$ = TY_CHAR; }
+    | KW_STRING                 { $$ = TY_STRING; }
     ;
 
 decl
@@ -225,6 +250,8 @@ declarator
     | IDENTIFIER '[' INT_LIT ']'                        { $$ = arrayDecl($1, $3 > 0 ? $3 : -1, NULL, @1.first_line); }
     | IDENTIFIER '[' INT_LIT ']' '=' '{' arg_list '}'   { $$ = arrayDecl($1, $3 > 0 ? $3 : -1, $7, @1.first_line); }
     | IDENTIFIER '[' ']' '=' '{' arg_list '}'           { $$ = arrayDecl($1, 0, $6, @1.first_line); }
+    | IDENTIFIER '[' INT_LIT ']' '=' STRING_LIT         { $$ = textDecl($1, $3 > 0 ? $3 : -1, $6, @1.first_line); }
+    | IDENTIFIER '[' ']' '=' STRING_LIT                 { $$ = textDecl($1, 0, $5, @1.first_line); }
     ;
 
 assign_stmt
@@ -309,6 +336,7 @@ case_list
 
 case_value
     : INT_LIT                   { $$ = $1; }
+    | CHAR_LIT                  { $$ = $1; }
     | '-' INT_LIT               { $$ = -$2; }
     ;
 
@@ -328,18 +356,12 @@ cout_stmt
 
 cout_list
     : expr
-        { $$ = new CoutNode(@1.first_line);
-          CoutItem it; it.kind = 0; it.expr = $1; $$->items.push_back(it); }
-    | STRING_LIT
-        { $$ = new CoutNode(@1.first_line);
-          CoutItem it; it.kind = 1; it.expr = NULL; it.text = $1; $$->items.push_back(it); free($1); }
+        { $$ = new CoutNode(@1.first_line); $$->items.push_back(coutItem($1)); }
     | KW_ENDL
         { $$ = new CoutNode(@1.first_line);
           CoutItem it; it.kind = 2; it.expr = NULL; $$->items.push_back(it); }
     | cout_list SHL expr
-        { CoutItem it; it.kind = 0; it.expr = $3; $1->items.push_back(it); $$ = $1; }
-    | cout_list SHL STRING_LIT
-        { CoutItem it; it.kind = 1; it.expr = NULL; it.text = $3; $1->items.push_back(it); free($3); $$ = $1; }
+        { $1->items.push_back(coutItem($3)); $$ = $1; }
     | cout_list SHL KW_ENDL
         { CoutItem it; it.kind = 2; it.expr = NULL; $1->items.push_back(it); $$ = $1; }
     ;
@@ -378,6 +400,8 @@ expr
     | FLOAT_LIT                 { $$ = new FloatLitNode($1, @1.first_line); }
     | KW_TRUE                   { $$ = new BoolLitNode(true, @1.first_line); }
     | KW_FALSE                  { $$ = new BoolLitNode(false, @1.first_line); }
+    | CHAR_LIT                  { $$ = new CharLitNode($1, @1.first_line); }
+    | STRING_LIT                { $$ = new StrLitNode($1, @1.first_line); free($1); }
     | IDENTIFIER                { $$ = new IdentNode($1, @1.first_line); free($1); }
     | IDENTIFIER '[' expr ']'   { $$ = new IndexNode($1, $3, @1.first_line); free($1); }
     | IDENTIFIER '(' call_args ')'

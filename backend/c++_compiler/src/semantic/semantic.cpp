@@ -2,7 +2,12 @@
 //   undeclared variable, redeclaration, scope violation, type mismatch,
 //   invalid assignment, invalid operands, non-bool conditions,
 //   break/continue outside loops, switch rules, cout/cin without <iostream>.
-// int -> float widening is allowed; every other mixing is an error.
+// int -> float widening is allowed, and char <-> int (a char is a small integer);
+// every other mixing is an error.
+//
+// Beyond the manual: char, char arrays and string. A char array is used whole only in
+// cin >> s and cout << s; 'char s[10] = "hi"' must fit (with its '\0'); string needs
+// #include <string>; string + string/char joins the text and string == / != compares it.
 //
 // Bonus (manual section 14):
 //   arrays    - a positive size and at most that many initial values; an array is only
@@ -28,10 +33,14 @@ static void err(int line, const std::string& msg) {
     reportError(PH_SEMANTIC, line, msg);
 }
 
+// int -> float widening; a char and an int convert both ways (a char is a small integer).
 static bool canAssign(Type to, Type from) {
     if (to == from) return true;
-    return to == TY_FLOAT && from == TY_INT;   // widening only
+    if (to == TY_FLOAT) return isInteger(from);
+    return isInteger(to) && isInteger(from);
 }
+
+static bool isLiteral(Node* n) { return n->kind == NodeKind::StrLit || n->kind == NodeKind::CharLit; }
 
 // Find a variable; report "scope violation" or "undeclared" if it is not visible.
 static Symbol* resolve(const std::string& name, int line) {
@@ -58,6 +67,19 @@ static Type checkBinary(BinaryNode* b) {
     if (l == TY_ERROR || r == TY_ERROR) return TY_ERROR;   // already reported, avoid cascades
     const std::string& op = b->op;
 
+    if (op == "+" && (l == TY_STRING || r == TY_STRING)) {    // joins text
+        bool ok = (l == TY_STRING || l == TY_CHAR) && (r == TY_STRING || r == TY_CHAR);
+        if (!ok) {
+            err(b->line, std::string("invalid operands to '+': ") + typeName(l) + " and " +
+                typeName(r) + " (a string joins only a string or a char)");
+            return TY_ERROR;
+        }
+        if (isLiteral(b->left) && isLiteral(b->right)) {
+            err(b->line, "cannot join two literals with '+': make one of them a string variable");
+            return TY_ERROR;
+        }
+        return TY_STRING;
+    }
     if (op == "+" || op == "-" || op == "*" || op == "/") {
         if (!isNumeric(l) || !isNumeric(r)) {
             err(b->line, "invalid operands to '" + op + "': " + typeName(l) + " and " +
@@ -67,7 +89,7 @@ static Type checkBinary(BinaryNode* b) {
         return (l == TY_FLOAT || r == TY_FLOAT) ? TY_FLOAT : TY_INT;
     }
     if (op == "%") {
-        if (l != TY_INT || r != TY_INT) {
+        if (!isInteger(l) || !isInteger(r)) {
             err(b->line, std::string("invalid operands to '%': ") + typeName(l) + " and " +
                 typeName(r) + " ('%' needs two int operands)");
             return TY_ERROR;
@@ -83,7 +105,8 @@ static Type checkBinary(BinaryNode* b) {
         return TY_BOOL;
     }
     if (op == "==" || op == "!=") {
-        bool ok = (isNumeric(l) && isNumeric(r)) || (l == TY_BOOL && r == TY_BOOL);
+        bool ok = (isNumeric(l) && isNumeric(r)) || (l == TY_BOOL && r == TY_BOOL) ||
+                  (l == TY_STRING && r == TY_STRING);
         if (!ok) {
             err(b->line, "invalid operands to '" + op + "': cannot compare " + typeName(l) +
                 " with " + typeName(r));
@@ -155,12 +178,17 @@ static Type checkExpr(Node* n) {
         case NodeKind::IntLit:   t = TY_INT;   break;
         case NodeKind::FloatLit: t = TY_FLOAT; break;
         case NodeKind::BoolLit:  t = TY_BOOL;  break;
+        case NodeKind::CharLit:  t = TY_CHAR;  break;
+        case NodeKind::StrLit:   t = TY_STRING; break;
         case NodeKind::Ident: {
             IdentNode* id = static_cast<IdentNode*>(n);
             Symbol* s = resolve(id->name, id->line);
             if (!s) break;
             if (s->isFunction)
                 err(id->line, "function '" + id->name + "' used without a call: write " + id->name + "(...)");
+            else if (s->length > 0 && s->type == TY_CHAR)
+                err(id->line, "char array '" + id->name + "' is used whole only in cin >> and cout <<: write " +
+                    id->name + "[i] for one character");
             else if (s->length > 0)
                 err(id->line, "array '" + id->name + "' used without an index: write " + id->name + "[i]");
             else { id->uname = s->uname; t = s->type; }
@@ -191,7 +219,7 @@ static Type checkExpr(Node* n) {
                 else t = TY_BOOL;
             } else {
                 if (!isNumeric(o)) err(u->line, std::string("invalid operand to unary '-': ") + typeName(o) + " (needs int or float)");
-                else t = o;
+                else t = o == TY_CHAR ? TY_INT : o;
             }
             break;
         }
@@ -220,6 +248,24 @@ static void checkIostream(int line, const char* what) {
         err(line, std::string("'") + what + "' is not declared: add #include <iostream>");
 }
 
+// The type 'string' needs #include <string>.
+static void checkStringHeader(Type t, int line) {
+    if (t == TY_STRING && !hasHeader("string"))
+        err(line, "'string' is not declared: add #include <string>");
+}
+
+// cin >> s / cout << s with s a char array: the whole text. Returns true when 'n' is one.
+static bool wholeCharArray(Node* n) {
+    if (n->kind != NodeKind::Ident) return false;
+    IdentNode* id = static_cast<IdentNode*>(n);
+    Symbol* s = table->lookup(id->name);
+    if (!s || s->isFunction || s->length == 0 || s->type != TY_CHAR) return false;
+    id->uname = s->uname;
+    id->type = TY_CHAR;
+    id->whole = true;
+    return true;
+}
+
 // Declares a variable or array in the current scope (reports a redeclaration).
 static Symbol* declare(const std::string& name, Type type, long length, int line) {
     Symbol extra;
@@ -245,7 +291,9 @@ static void checkFunction(FunctionNode* f) {
     loopDepth = switchDepth = 0;
     currentFunction = f;
     table->enterScope();       // the parameters and the body share one scope
+    checkStringHeader(f->retType, f->line);
     for (size_t i = 0; i < f->params.size(); i++) {
+        checkStringHeader(f->params[i].type, f->params[i].line);
         Symbol* p = declare(f->params[i].name, f->params[i].type, 0, f->params[i].line);
         if (p) f->params[i].uname = p->uname;
     }
@@ -286,6 +334,20 @@ static void checkStmt(Node* n) {
             break;
         case NodeKind::VarDecl: {
             VarDeclNode* d = static_cast<VarDeclNode*>(n);
+            checkStringHeader(d->declType, d->line);
+            if (d->length != 0 && d->declType == TY_STRING)
+                err(d->line, "arrays of strings are not supported in this language");
+            if (d->hasText) {           // char s[10] = "hi";
+                if (d->declType != TY_CHAR)
+                    err(d->line, "only a char array can be initialized with a string: '" + d->name + "' is " +
+                        typeName(d->declType));
+                else if (d->length > 0 && (long)d->text.size() + 1 > d->length) {
+                    std::ostringstream m;
+                    m << "string \"" << d->text << "\" is too long for char array '" << d->name << "' (size "
+                      << d->length << ", needs " << d->text.size() + 1 << " with the ending '\\0')";
+                    err(d->line, m.str());
+                }
+            }
             if (d->length != 0) {       // an array
                 for (size_t i = 0; i < d->initList.size(); i++) {
                     Type it = checkExpr(d->initList[i]);
@@ -382,8 +444,8 @@ static void checkStmt(Node* n) {
         case NodeKind::Switch: {
             SwitchNode* s = static_cast<SwitchNode*>(n);
             Type t = checkExpr(s->expr);
-            if (t != TY_ERROR && t != TY_INT)
-                err(s->line, std::string("switch expression must be int, found ") + typeName(t));
+            if (t != TY_ERROR && !isInteger(t))
+                err(s->line, std::string("switch expression must be int or char, found ") + typeName(t));
             table->enterScope();            // the whole switch body is one scope
             switchDepth++;
             std::set<long> seen;
@@ -411,7 +473,7 @@ static void checkStmt(Node* n) {
             CoutNode* c = static_cast<CoutNode*>(n);
             checkIostream(c->line, "cout");
             for (size_t i = 0; i < c->items.size(); i++) {
-                if (c->items[i].kind == 0) checkExpr(c->items[i].expr);
+                if (c->items[i].kind == 0 && !wholeCharArray(c->items[i].expr)) checkExpr(c->items[i].expr);
             }
             break;
         }
@@ -423,6 +485,7 @@ static void checkStmt(Node* n) {
                     checkExpr(c->vars[i]);
                     continue;
                 }
+                if (wholeCharArray(c->vars[i])) continue;      // cin >> name (a char array)
                 IdentNode* v = static_cast<IdentNode*>(c->vars[i]);
                 Symbol* s = resolve(v->name, v->line);
                 if (s && (s->isFunction || s->length > 0))
