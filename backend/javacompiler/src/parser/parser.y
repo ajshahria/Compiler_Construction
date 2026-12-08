@@ -111,6 +111,8 @@ static Node* declaration(const char* type, char* name, Node* init, int line) {
 %token <str> IDENT INT_LITERAL FLOAT_LITERAL
 %token <str> SCANNER_READ          /* sc.nextInt, sc.nextFloat, ... (the text of the call) */
 %token SCANNER NEW SYSTEM_IN       /* Scanner sc = new Scanner(System.in); */
+%token <str> SCANNER_CLOSE         /* sc.close (the text is the Scanner's name) */
+%token PRINT_OUT                   /* System.out.print (no newline) */
 %token CLASS PUBLIC STATIC VOID MAIN STRING
 %token INT FLOAT BOOLEAN
 %token IF ELSE WHILE FOR DO SWITCH CASE DEFAULT BREAK PRINT PRINTLN
@@ -260,6 +262,8 @@ statement
     | CONTINUE ';'                           { $$ = makeNode("continue", "", @1.first_line); }
     | PRINT expression ';'                   { $$ = makeNode("print", "", @1.first_line, $2); }
     | PRINTLN '(' expression ')' ';'         { $$ = makeNode("print", "", @1.first_line, $3); }
+    | PRINT_OUT '(' expression ')' ';'       { $$ = makeNode("print_out", "", @1.first_line, $3); }
+    | SCANNER_CLOSE '(' ')' ';'              { $$ = makeNode("scanner_close", $1, @1.first_line); std::free($1); }
     | SCANNER IDENT '=' NEW SCANNER '(' SYSTEM_IN ')' ';'
                                              { $$ = makeNode("scanner", $2, @2.first_line); std::free($2); }
     | IF '(' expression ')' statement %prec LOWER_THAN_ELSE

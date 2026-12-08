@@ -381,6 +381,30 @@ private:
             return;
         }
 
+        // System.out.print(x): no newline. A string literal is 'outs', a char 'outc',
+        // a boolean prints the word true/false; anything else is 'out'.
+        if (node->kind == "print_out") {
+            Node* value = node->children[0];
+            if (value->kind == "literal" && !value->text.empty() && value->text[0] == '"') {
+                out << "outs " << value->text << '\n';
+                return;
+            }
+            std::string result = generateExpression(value);
+            if (node->type == "char") {
+                out << "outc " << result << '\n';
+            } else if (node->type == "boolean") {
+                std::string falseLabel = newLabel(), endLabel = newLabel();
+                out << "ifFalse " << result << " goto " << falseLabel << '\n';
+                out << "outs \"true\"\n" << "goto " << endLabel << '\n';
+                out << falseLabel << ":\n" << "outs \"false\"\n" << endLabel << ":\n";
+            } else {
+                out << "out " << result << '\n';
+            }
+            return;
+        }
+
+        if (node->kind == "scanner_close") return;   // sc.close(): nothing to do
+
         // If / Else
         if (node->kind == "if") {
 

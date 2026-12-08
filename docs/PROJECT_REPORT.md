@@ -586,21 +586,21 @@ Each compiler has a `tests/` folder with the four categories required by section
 
 | Category | C | C++ | Java | What the tests demonstrate |
 |---|---|---|---|---|
-| `valid/` | 29 | 31 | 25 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, char and strings, optimization, `--run`, `--asm` and `--dot` |
+| `valid/` | 29 | 31 | 27 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, char and strings, optimization, `--run`, `--asm` and `--dot` |
 | `lexical/` | 5 | 9 | 6 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports, string methods |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, broken `for` / `do-while`, a misplaced or missing `main`, several errors in one file |
-| `semantic/` | 15 | 10 | 12 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array, function, char and string rules |
-| **Total** | **53** | **59** | **48** | |
+| `semantic/` | 15 | 10 | 13 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array, function, char and string rules |
+| **Total** | **53** | **59** | **51** | |
 
 ### 12.2 Results
 
 ```sh
 make -C backend/c-compiler test        # 53 passed, 0 failed
 make -C backend/c++_compiler test      # Passed: 59  Failed: 0
-make -C backend/javacompiler test      # 48 passed, 0 failed
+make -C backend/javacompiler test      # 51 passed, 0 failed
 ```
 
-All 160 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
+All 163 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
 
 ### 12.3 Required test categories (section 15)
 

@@ -671,6 +671,14 @@ void checkStmt(Node* n) {
         checkIncrement(n);
     } else if (k == "print") {
         checkExpr(n->children.at(0));
+    } else if (k == "print_out") {
+        // System.out.print(x): the type picks the TAC (a char or boolean prints as text).
+        n->type = typeName(checkExpr(n->children.at(0)));
+    } else if (k == "scanner_close") {
+        bool known = false;
+        for (const ScannerRecord& s : scanners) known = known || s.name == n->text;
+        if (!known)
+            semanticError(n->line, "'" + n->text + "' is not a Scanner: close() can only be called on a Scanner");
     } else if (k == "scanner") {
         checkScannerDeclaration(n);
     } else if (k == "if") {
