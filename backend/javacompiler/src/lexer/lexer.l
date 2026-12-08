@@ -154,6 +154,7 @@ WS      [ \t]
 "return"                    { return RETURN; }      /* methods (bonus) */
 "print"                     { return PRINT; }      /* manual: print x;              */
 "System.out.println"        { return PRINTLN; }    /* Java:   System.out.println(x); */
+"System.out.print"          { return PRINT_OUT; }  /* Java:   System.out.print(x); (no newline) */
 
  /* ----- input: Scanner sc = new Scanner(System.in);  int n = sc.nextInt(); ----- */
 "Scanner"                   { return SCANNER; }
@@ -162,6 +163,11 @@ WS      [ \t]
 {ID}"."("nextInt"|"nextFloat"|"nextDouble"|"nextBoolean"|"next"|"nextLine")  {
                               yylval.str = copyText(yytext);   /* e.g. "sc.nextInt" */
                               return SCANNER_READ;
+                            }
+{ID}".close"                {
+                              yylval.str = copyText(yytext);   /* sc.close(): kept as "sc" */
+                              yylval.str[yyleng - 6] = '\0';
+                              return SCANNER_CLOSE;
                             }
 "."{WS}*"charAt"            { return CHARAT; }        /* sc.next().charAt(0) reads a char */
 {ID}".length"{WS}*"("{WS}*")" {
@@ -179,7 +185,7 @@ WS      [ \t]
                               /* any other method call: reported, then passed on as a
                                * read so the parser does not add a misleading error */
                               lexicalError("unsupported method (only nextInt, nextFloat, nextDouble, "
-                                           "nextBoolean, next and nextLine of a Scanner are supported)", yytext);
+                                           "nextBoolean, next, nextLine and close of a Scanner are supported)", yytext);
                               yylval.str = copyText(yytext);
                               return SCANNER_READ;
                             }

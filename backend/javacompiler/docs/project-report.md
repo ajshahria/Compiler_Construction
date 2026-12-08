@@ -185,7 +185,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **48 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **51 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

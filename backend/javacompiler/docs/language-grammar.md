@@ -25,6 +25,8 @@ This is the context-free grammar implemented by `src/parser/parser.y`. Its core 
                  | IDENT "=" <expr> ";"                             (assignment)
                  | "print" <expr> ";"                               (print, manual form)
                  | "System.out.println" "(" <expr> ")" ";"          (print, Java form)
+                 | "System.out.print" "(" <expr> ")" ";"            (print without a newline)
+                 | IDENT ".close" "(" ")" ";"                       (Scanner close: does nothing)
                  | "if" "(" <expr> ")" <statement>
                  | "if" "(" <expr> ")" <statement> "else" <statement>
                  | "while" "(" <expr> ")" <statement>

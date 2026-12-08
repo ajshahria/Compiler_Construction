@@ -68,11 +68,11 @@ const char* tokenCategory(int token) {
     case TRUE: case FALSE: return "BOOL_LITERAL";
     case INT: case FLOAT: case BOOLEAN:
     case IF: case ELSE: case WHILE: case FOR: case DO: case SWITCH: case CASE:
-    case DEFAULT: case BREAK: case CONTINUE: case RETURN: case PRINT: case PRINTLN:
+    case DEFAULT: case BREAK: case CONTINUE: case RETURN: case PRINT: case PRINTLN: case PRINT_OUT:
     case CLASS: case PUBLIC: case STATIC: case VOID: case MAIN: case STRING:
     case SCANNER: case NEW: case SYSTEM_IN:
         return "KEYWORD";
-    case SCANNER_READ:  return "METHOD_CALL";
+    case SCANNER_READ: case SCANNER_CLOSE: return "METHOD_CALL";
     case LENGTH:        return "ARRAY_LENGTH";
     case EQ: case NE: case LE: case GE: return "RELATIONAL_OP";
     case AND: case OR:                  return "LOGICAL_OP";

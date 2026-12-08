@@ -1,0 +1,4 @@
+exit 1
+line 6: semantic error: 'count' is not a Scanner: close() can only be called on a Scanner
+line 7: semantic error: 'reader' is not a Scanner: close() can only be called on a Scanner
+Compilation failed: 2 semantic error(s).
