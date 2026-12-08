@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { CompileError, CompileResult, Language, TabId } from "./api";
 import { AstTree } from "./AstTree";
@@ -248,19 +248,7 @@ export function OutputPane(p: Props) {
         {body}
       </div>
 
-      {p.tab === "run" && p.needsInput && (
-        <div className="stdin">
-          <label htmlFor="stdin">Program input (values separated by spaces or new lines): type it, then press Compile again</label>
-          <textarea
-            id="stdin"
-            value={p.stdin}
-            onChange={(e) => p.onStdin(e.target.value)}
-            placeholder="5 7"
-            rows={2}
-            style={{ fontSize: p.fontSize }}
-          />
-        </div>
-      )}
+      {p.tab === "run" && p.needsInput && <StdinBox stdin={p.stdin} onStdin={p.onStdin} fontSize={p.fontSize} />}
 
       <div className="statusbar">
         {status}
@@ -268,5 +256,65 @@ export function OutputPane(p: Props) {
         {p.result && <span className="muted">exit {p.result.exitCode}</span>}
       </div>
     </section>
+  );
+}
+
+/* The program's input box. Drag the grip above it (or focus the grip and use
+ * the arrow keys) to make it taller or shorter; the height is remembered. */
+function StdinBox(p: { stdin: string; onStdin: (s: string) => void; fontSize: number }) {
+  const MIN = 40;
+  const max = () => Math.max(MIN, Math.round(window.innerHeight * 0.6));
+  const [height, setHeight] = useState<number>(() => {
+    try {
+      const h = Number(localStorage.getItem("ce.stdinHeight"));
+      return h >= MIN ? h : 64;
+    } catch { return 64; }
+  });
+  const resize = (h: number) => {
+    const next = Math.min(max(), Math.max(MIN, Math.round(h)));
+    setHeight(next);
+    try { localStorage.setItem("ce.stdinHeight", String(next)); } catch { /* storage blocked */ }
+  };
+
+  const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startH = height;
+    const move = (ev: PointerEvent) => resize(startH + (startY - ev.clientY));   // drag up: taller
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing-stdin");
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    document.body.classList.add("resizing-stdin");
+  };
+
+  return (
+    <div className="stdin">
+      <div
+        className="stdin-grip"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the program input box"
+        aria-valuenow={height}
+        tabIndex={0}
+        title="Drag to resize the input box"
+        onPointerDown={startDrag}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp") { e.preventDefault(); resize(height + 16); }
+          if (e.key === "ArrowDown") { e.preventDefault(); resize(height - 16); }
+        }}
+      />
+      <label htmlFor="stdin">Program input (values separated by spaces or new lines): type it, then press Compile again</label>
+      <textarea
+        id="stdin"
+        value={p.stdin}
+        onChange={(e) => p.onStdin(e.target.value)}
+        placeholder="5 7"
+        style={{ fontSize: p.fontSize, height }}
+      />
+    </div>
   );
 }

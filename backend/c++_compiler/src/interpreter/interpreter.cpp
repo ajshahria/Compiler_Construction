@@ -1,0 +1,271 @@
+// interpreter.cpp - bonus (--run): executes the Three Address Code.
+#include "interpreter.h"
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <set>
+#include <vector>
+
+namespace {
+
+struct Val {
+    Type ty;
+    long i;      // int, or 0/1 for bool
+    double f;    // float
+    Val() : ty(TY_INT), i(0), f(0) {}
+};
+
+Val makeInt(long v) { Val x; x.ty = TY_INT; x.i = v; return x; }
+Val makeFloat(double v) { Val x; x.ty = TY_FLOAT; x.f = v; return x; }
+Val makeBool(bool v) { Val x; x.ty = TY_BOOL; x.i = v ? 1 : 0; return x; }
+
+double asFloat(const Val& v) { return v.ty == TY_FLOAT ? v.f : (double)v.i; }
+
+// A value stored into a variable of type t takes that type.
+Val convert(const Val& v, Type t) {
+    if (t == TY_FLOAT) return makeFloat(asFloat(v));
+    if (t == TY_BOOL) return makeBool(v.ty == TY_FLOAT ? v.f != 0 : v.i != 0);
+    return makeInt(v.ty == TY_FLOAT ? (long)v.f : v.i);
+}
+
+std::string formatFloat(double d) {
+    char buf[64];
+    snprintf(buf, sizeof buf, "%g", d);   // what cout prints by default
+    return buf;
+}
+
+struct Frame {
+    std::map<std::string, Val> vars;
+    std::map<std::string, std::vector<Val> > arrays;
+    std::vector<Val> args;     // the call's arguments, taken by 'formal'
+    size_t nextArg;
+    size_t returnPc;
+    Operand result;            // where the caller wants the return value
+    Frame() : nextArg(0), returnPc(0) {}
+};
+
+struct RuntimeError { std::string message; };
+
+class Machine {
+public:
+    Machine(const TacProgram& p, std::istream& in, std::ostream& out) : p_(p), in_(in), out_(out) {
+        for (size_t k = 0; k < p.vars.size(); k++) {
+            const Symbol& s = p.vars[k];
+            if (s.isFunction) continue;
+            if (!s.function.empty()) locals_.insert(s.uname);
+            if (s.length > 0) lengths_[s.uname] = s.length;
+        }
+        for (size_t k = 0; k < p.code.size(); k++) {
+            if (p.code[k].op == Op::Label) labels_[p.code[k].label] = k;
+            if (p.code[k].op == Op::Func) funcs_[p.code[k].label] = k;
+        }
+        frames_.push_back(Frame());   // main
+    }
+
+    void run() {
+        const long maxSteps = 10000000;
+        long steps = 0;
+        size_t pc = 0;
+        while (pc < p_.code.size()) {
+            if (++steps > maxSteps) fail("the program ran too long (an endless loop?)");
+            pc = step(pc);
+        }
+    }
+
+private:
+    const TacProgram& p_;
+    std::istream& in_;
+    std::ostream& out_;
+    std::set<std::string> locals_;
+    std::map<std::string, long> lengths_;
+    std::map<std::string, size_t> labels_, funcs_;
+    std::vector<Frame> frames_;
+    Frame globals_;
+    std::vector<Val> pending_;   // 'param' values waiting for the next call
+
+    static void fail(const std::string& m) { RuntimeError e; e.message = m; throw e; }
+
+    // Temporaries and a function's own variables live in the current frame;
+    // everything else (globals and main's variables) is shared.
+    Frame& home(const Operand& o) {
+        if (o.kind == Operand::Temp || locals_.count(o.name)) return frames_.back();
+        return globals_;
+    }
+
+    Val get(const Operand& o) {
+        switch (o.kind) {
+            case Operand::IntC: return makeInt(o.iv);
+            case Operand::FloatC: return makeFloat(o.fv);
+            case Operand::BoolC: return makeBool(o.iv != 0);
+            case Operand::None: return Val();
+            default: break;
+        }
+        Frame& f = home(o);
+        std::map<std::string, Val>::iterator it = f.vars.find(o.name);
+        if (it == f.vars.end()) return convert(makeInt(0), o.ty);   // not yet assigned: 0
+        return it->second;
+    }
+
+    void set(const Operand& o, const Val& v) { home(o).vars[o.name] = convert(v, o.ty); }
+
+    Val& element(const Operand& array, const Val& index) {
+        std::vector<Val>& a = home(array).arrays[array.name];
+        if (a.empty()) a.assign(lengths_[array.name], convert(makeInt(0), array.ty));
+        if (index.i < 0 || index.i >= (long)a.size()) {
+            char buf[128];
+            snprintf(buf, sizeof buf, "array index %ld is out of range for '%s' (size %ld)",
+                     index.i, array.name.c_str(), (long)a.size());
+            fail(buf);
+        }
+        return a[index.i];
+    }
+
+    Val readWord(Type t) {
+        const char* want = t == TY_FLOAT ? "a float" : t == TY_BOOL ? "a bool (true, false, 1 or 0)" : "an int";
+        std::string w;
+        if (!(in_ >> w)) fail(std::string("no more input (the program wanted ") + want + ")");
+        const char* s = w.c_str();
+        char* end = NULL;
+        if (t == TY_BOOL) {
+            if (w == "true" || w == "1") return makeBool(true);
+            if (w == "false" || w == "0") return makeBool(false);
+        } else if (t == TY_FLOAT) {
+            double d = strtod(s, &end);
+            if (end != s && *end == '\0') return makeFloat(d);
+        } else {
+            long v = strtol(s, &end, 10);
+            if (end != s && *end == '\0') return makeInt(v);
+        }
+        fail("the input '" + w + "' is not " + want);
+        return Val();
+    }
+
+    Val binary(Op op, Type ty, const Val& a, const Val& b) {
+        if (op == Op::And) return makeBool(a.i && b.i);
+        if (op == Op::Or) return makeBool(a.i || b.i);
+        if (ty == TY_FLOAT) {
+            double x = asFloat(a), y = asFloat(b);
+            switch (op) {
+                case Op::Add: return makeFloat(x + y);
+                case Op::Sub: return makeFloat(x - y);
+                case Op::Mul: return makeFloat(x * y);
+                case Op::Div: if (y == 0) fail("division by zero"); return makeFloat(x / y);
+                case Op::Lt: return makeBool(x < y);
+                case Op::Gt: return makeBool(x > y);
+                case Op::Le: return makeBool(x <= y);
+                case Op::Ge: return makeBool(x >= y);
+                case Op::Eq: return makeBool(x == y);
+                case Op::Ne: return makeBool(x != y);
+                default: break;
+            }
+        }
+        long x = a.i, y = b.i;
+        switch (op) {
+            case Op::Add: return makeInt(x + y);
+            case Op::Sub: return makeInt(x - y);
+            case Op::Mul: return makeInt(x * y);
+            case Op::Div: if (y == 0) fail("division by zero"); return makeInt(x / y);
+            case Op::Mod: if (y == 0) fail("modulo by zero"); return makeInt(x % y);
+            case Op::Lt: return makeBool(x < y);
+            case Op::Gt: return makeBool(x > y);
+            case Op::Le: return makeBool(x <= y);
+            case Op::Ge: return makeBool(x >= y);
+            case Op::Eq: return makeBool(x == y);
+            case Op::Ne: return makeBool(x != y);
+            default: break;
+        }
+        fail("unknown operation");
+        return Val();
+    }
+
+    void write(const Val& v, bool boolAsWord) {
+        if (v.ty == TY_FLOAT) out_ << formatFloat(v.f);
+        else if (v.ty == TY_BOOL && boolAsWord) out_ << (v.i ? "true" : "false");
+        else out_ << v.i;   // cout << bool prints 1 or 0
+    }
+
+    size_t jump(const std::string& label) { return labels_[label]; }
+
+    // Leaves the current function and gives 'value' to the caller.
+    size_t leave(const Val* value) {
+        Frame done = frames_.back();
+        frames_.pop_back();
+        if (value && done.result.kind != Operand::None) set(done.result, *value);
+        return done.returnPc;
+    }
+
+    size_t step(size_t pc) {
+        const Instr& in = p_.code[pc];
+        switch (in.op) {
+            case Op::Assign: set(in.result, get(in.a)); break;
+            case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Mod:
+            case Op::Lt: case Op::Gt: case Op::Le: case Op::Ge: case Op::Eq: case Op::Ne:
+            case Op::And: case Op::Or:
+                set(in.result, binary(in.op, in.ty, get(in.a), get(in.b)));
+                break;
+            case Op::Not: set(in.result, makeBool(!get(in.a).i)); break;
+            case Op::Neg: {
+                Val v = get(in.a);
+                set(in.result, v.ty == TY_FLOAT ? makeFloat(-v.f) : makeInt(-v.i));
+                break;
+            }
+            case Op::IntToFloat: set(in.result, makeFloat(asFloat(get(in.a)))); break;
+            case Op::Label: break;
+            case Op::Goto: return jump(in.label);
+            case Op::IfFalse: if (!get(in.a).i) return jump(in.label); break;
+            case Op::Print: write(get(in.a), true); out_ << "\n"; break;
+            case Op::Out: write(get(in.a), false); break;
+            case Op::OutStr: out_ << in.label; break;
+            case Op::OutNl: out_ << "\n"; break;
+            case Op::Read: set(in.result, readWord(in.result.ty)); break;
+            case Op::Load: set(in.result, element(in.a, get(in.b))); break;
+            case Op::Store: element(in.result, get(in.a)) = convert(get(in.b), in.result.ty); break;
+            case Op::ReadElem: {
+                Val index = get(in.a);
+                element(in.result, index) = readWord(in.result.ty);
+                break;
+            }
+            case Op::Func:                       // reached in order: skip the whole function
+                while (pc < p_.code.size() && p_.code[pc].op != Op::EndFunc) pc++;
+                return pc + 1;
+            case Op::Formal: {
+                Frame& f = frames_.back();
+                Val v = f.nextArg < f.args.size() ? f.args[f.nextArg] : Val();
+                f.nextArg++;
+                set(in.result, v);
+                break;
+            }
+            case Op::Param: pending_.push_back(get(in.a)); break;
+            case Op::Call: {
+                if (frames_.size() > 10000) fail("too many nested calls (endless recursion?)");
+                Frame f;
+                size_t n = (size_t)in.argc <= pending_.size() ? (size_t)in.argc : pending_.size();
+                f.args.assign(pending_.end() - n, pending_.end());
+                pending_.erase(pending_.end() - n, pending_.end());
+                f.returnPc = pc + 1;
+                f.result = in.result;
+                frames_.push_back(f);
+                return funcs_[in.label] + 1;
+            }
+            case Op::Return: {
+                if (in.a.kind == Operand::None) return leave(NULL);
+                Val v = get(in.a);
+                return leave(&v);
+            }
+            case Op::EndFunc: return leave(NULL);
+        }
+        return pc + 1;
+    }
+};
+
+}  // namespace
+
+std::string runTAC(const TacProgram& p, std::istream& in, std::ostream& out) {
+    Machine m(p, in, out);
+    try {
+        m.run();
+    } catch (const RuntimeError& e) {
+        return e.message;
+    }
+    return "";
+}

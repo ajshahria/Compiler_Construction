@@ -465,9 +465,15 @@ kbd {
 .kind-semantic { background: var(--kind-semantic-bg); color: var(--kind-semantic); }
 .kind-runtime { background: var(--kind-runtime-bg); color: var(--kind-runtime); }
 
-.stdin { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--bar); border-top: 1px solid var(--border); }
+.stdin { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 8px; background: var(--bar); border-top: 1px solid var(--border); }
 .stdin label { color: var(--muted); font-size: 12px; }
-.stdin textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-family: Consolas, monospace; resize: vertical; }
+.stdin textarea { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-family: Consolas, monospace; resize: none; box-sizing: border-box; }
+/* drag handle on the top edge of the input box */
+.stdin-grip { position: absolute; top: -5px; left: 0; right: 0; height: 12px; cursor: ns-resize; touch-action: none; z-index: 2; }
+.stdin-grip::after { content: ""; position: absolute; left: 50%; top: 4px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: var(--border); }
+.stdin-grip:hover::after, .stdin-grip:focus-visible::after { background: var(--muted); }
+.stdin-grip:focus-visible { outline: none; }
+body.resizing-stdin { cursor: ns-resize; user-select: none; }
 
 /* A narrower window: the top bar keeps one line (the pipeline stays, the
  * tagline and the "stopped at" note go; the red step already shows it). */

@@ -23,7 +23,7 @@ Intermediate code generator    ──►  Three Address Code (TAC)      the requ
    │
    ▼  bonus
 Optimizer (--opt) · AST graph (--dot) · TAC interpreter (--run) · x86 assembly (--asm)
-(the C++ compiler has --opt and --dot, but not --run or --asm)
+(the C++ compiler has --opt, --dot and --run, but not --asm)
 ```
 
 | Compiler | Folder | Executable | Written in | Author | Style it also accepts (bonus) |
@@ -90,7 +90,7 @@ Every feature in the manual's section 14 table is implemented in all three compi
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | ✅ one web IDE for all three compilers | ✅ | ✅ |
 
-In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t1` (the index counts elements). A function is a `func f:` … `endfunc` block whose parameters are taken with `formal x`; a call passes each argument with `param x`, then `t2 = call f 2`. A call saves the called function's own variables, so recursion works in `--run` and in the `--asm` output. (C and Java; the C++ compiler generates the same TAC but has no `--run` or `--asm`.)
+In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t1` (the index counts elements). A function is a `func f:` … `endfunc` block whose parameters are taken with `formal x`; a call passes each argument with `param x`, then `t2 = call f 2`. A call saves the called function's own variables, so recursion works in `--run` and in the `--asm` output. (The C++ compiler runs the same TAC with `--run`, giving each call its own frame, but has no `--asm`.)
 
 - **Language extensions** beyond that table: C `+= -= *= /= %=`, `continue` in all three.
 - **Real-language program forms.** C: `#include <stdio.h>`, `int main()` and other functions, `return`, type-checked `printf`. C++: `#include <iostream>`, `int main()` and other functions, `cout`. Java: a `class` with `main` and static methods, `System.out.println`, `import`.
@@ -100,7 +100,7 @@ In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t
 - **AST visualization**: `--dot` prints the AST as a Graphviz graph (`dot -Tpng ast.dot -o ast.png`), and the web interface draws the AST as a tree diagram.
 - **Improved error recovery**: errors in several statements are reported in one run, with hints such as "missing ';' at the end of line 5?".
 - **Graphical user interface**: a browser IDE for all three compilers, which also works on phones (see [Web interface](#web-interface)).
-- **Beyond the manual's scope** (not graded): a TAC interpreter (`--run`) and 32-bit x86 assembly output (`--asm`), in the C and Java compilers.
+- **Beyond the manual's scope** (not graded): a TAC interpreter (`--run`) in all three compilers, and 32-bit x86 assembly output (`--asm`) in the C and Java compilers.
 
 ## Language summary
 
@@ -155,7 +155,7 @@ backend/c++_compiler/build/compiler.exe  program.txt
 backend/javacompiler/build/minijavac     program.txt
 ```
 
-Each phase can be shown on its own. These options work in all three compilers, except `--run`, `--asm` and `-o`, which the C++ compiler leaves out:
+Each phase can be shown on its own. These options work in all three compilers, except `--asm` and `-o`, which the C++ compiler leaves out:
 
 | Option | Shows |
 |---|---|
@@ -247,7 +247,7 @@ Every compiler has a `tests/` folder with the four categories required by sectio
 
 | Category | C | C++ | Java | Demonstrates |
 |---|---|---|---|---|
-| `valid/` | 23 | 24 | 22 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, and the `--dot` graph |
+| `valid/` | 23 | 26 | 22 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, and the `--dot` graph |
 | `lexical/` | 5 | 8 | 5 | invalid characters, invalid identifiers, unterminated comments and strings, unknown headers or imports |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, a broken `for` / `do-while`, a class without `main`, several errors in one file |
 | `semantic/` | 14 | 9 | 11 | all six rules of section 4.5, plus printf/scanf, Scanner and initialization checks, and the rules for arrays, functions, `break`, `continue` and `switch` |
@@ -260,7 +260,7 @@ make -C backend/c++_compiler test
 make -C backend/javacompiler test
 ```
 
-Current result: **C 46/46, C++ 50/50, Java 43/43 passing.** The Docker build runs all three suites, so a deployment fails if any test fails.
+Current result: **C 46/46, C++ 52/52, Java 43/43 passing.** The Docker build runs all three suites, so a deployment fails if any test fails.
 
 ## Web interface
 
@@ -271,10 +271,10 @@ A browser IDE for all three compilers (bonus: GUI). Try it at [tricora.onrender.
   - errors are underlined in red on their line
   - your code is saved separately for each language in the browser
 - **Examples ▾:** seven ready-made programs per language: the manual's sample, a full program, reading input, constant folding, and one program each with lexical, syntax and semantic errors. Picking one only loads it; it runs when you press Compile.
-- **Output (right):** one tab per phase, grouped as *front end* (Headers, Tokens, AST, Symbol Table, TAC), *back end* (Optimized TAC, Assembly, Output; C++ has only Optimized TAC) and *Errors*.
+- **Output (right):** one tab per phase, grouped as *front end* (Headers, Tokens, AST, Symbol Table, TAC), *back end* (Optimized TAC, Assembly, Output; C++ has no Assembly) and *Errors*.
   - The **AST** tab draws the tree as a diagram: coloured by node kind, foldable, zoomable. Clicking a node jumps to its line.
   - The **Optimized TAC** tab can show the TAC and the optimized TAC side by side, with the number of instructions saved.
-  - When the program reads input, an input box appears under Output (C and Java).
+  - When the program reads input, an input box appears under Output (all three languages). Drag the bar on its top edge, or focus it and use the arrow keys, to make it taller or shorter.
 - **Pipeline:** the top bar shows Lexer → Parser → Semantic → TAC → Run, which turn green or red after Compile and show where compilation stopped.
 - **Projector mode:** a light theme and A−/A+ font size buttons.
 - **Wrong-language notice:** if the code looks like another language (for example C code with Java selected), a bar offers to move it there.

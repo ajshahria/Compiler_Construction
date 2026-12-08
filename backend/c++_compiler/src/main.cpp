@@ -5,6 +5,7 @@
 #include "ast.h"
 #include "diagnostics.h"
 #include "headers.h"
+#include "interpreter.h"
 #include "optimizer.h"
 #include "semantic.h"
 #include "symbol_table.h"
@@ -47,6 +48,7 @@ static void usage() {
         "  --symtab   print the symbol table (phase 3)\n"
         "  --tac      print three address code (phase 4)   [default]\n"
         "  --opt      print optimized TAC (phase 5)\n"
+        "  --run      run the program (cin reads standard input) and print its output\n"
         "  --all      headers, tokens, ast, symtab, tac and opt\n"
         "  --allow-no-header  do not require #include <iostream>\n"
         "  --allow-no-main    do not require int main() (statements may stand alone)\n"
@@ -57,7 +59,7 @@ static void usage() {
 
 int main(int argc, char** argv) {
     bool wHeaders = false, wTokens = false, wAst = false, wSym = false, wTac = false;
-    bool wOpt = false, wDot = false;
+    bool wOpt = false, wDot = false, wRun = false;
     const char* file = NULL;
     bool allowNoHeader = false, allowNoMain = false, strict = false;
 
@@ -70,6 +72,7 @@ int main(int argc, char** argv) {
         else if (a == "--symtab") wSym = true;
         else if (a == "--tac") wTac = true;
         else if (a == "--opt") wOpt = true;
+        else if (a == "--run") wRun = true;
         else if (a == "--allow-no-header") allowNoHeader = true;
         else if (a == "--allow-no-main") allowNoMain = true;
         else if (a == "--manual") allowNoHeader = allowNoMain = true;
@@ -79,7 +82,7 @@ int main(int argc, char** argv) {
         else file = argv[i];
     }
     if (!file) { usage(); return 1; }
-    if (!(wHeaders || wTokens || wAst || wSym || wTac || wOpt || wDot)) wTac = true;
+    if (!(wHeaders || wTokens || wAst || wSym || wTac || wOpt || wDot || wRun)) wTac = true;
 
     yyin = fopen(file, "r");
     if (!yyin) { std::cerr << "Cannot open file '" << file << "'\n"; return 1; }
@@ -112,7 +115,7 @@ int main(int argc, char** argv) {
     if (wAst) { std::cout << "=== AST ===\n"; g_program->print(std::cout, 0); }
     if (wDot) {                       // only the graph, so the output is a valid .dot file
         printDot(g_program, std::cout);
-        if (!(wSym || wTac || wOpt)) return 0;
+        if (!(wSym || wTac || wOpt || wRun)) return 0;
     }
 
     // Phase 3: semantic analysis with the symbol table.
@@ -130,5 +133,12 @@ int main(int argc, char** argv) {
 
     // Phase 5: optimization.
     if (wOpt) { std::cout << "=== Optimized TAC ===\n"; printTAC(optimize(tac), std::cout); }
+
+    // Bonus: run the program.
+    if (wRun) {
+        std::string err = runTAC(tac, std::cin, std::cout);
+        std::cout.flush();
+        if (!err.empty()) { std::cerr << "Runtime error: " << err << "\n"; return 1; }
+    }
     return 0;
 }

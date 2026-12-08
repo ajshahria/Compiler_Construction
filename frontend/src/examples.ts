@@ -38,16 +38,13 @@ export interface Example {
   stdin?: string;    // program input, for an example that reads input
 }
 
-/* The same seven examples for each language, in menu order. A compiler without
-   an Output tab (the minimal C++ one) shows the full and input programs as TAC. */
-function set(sources: string[], fileTitle: string, runs = true): Example[] {
+/* The same seven examples for each language, in menu order. */
+function set(sources: string[], fileTitle: string): Example[] {
   const [manual, full, input, lexical, syntax, semantic, opt] = sources;
-  const out: TabId = runs ? "run" : "tac";
-  const outLabel = runs ? "Output" : "TAC";
   return [
     { id: "manual", title: "Manual sample (section 5.5) → TAC", group: "Valid programs", source: manual, tab: "tac" },
-    { id: "full", title: `Full ${fileTitle} program → ${outLabel}`, group: "Valid programs", source: full, tab: out },
-    { id: "input", title: `Reading input → ${outLabel}`, group: "Valid programs", source: input, tab: out, stdin: runs ? "3 2.5" : undefined },
+    { id: "full", title: `Full ${fileTitle} program → Output`, group: "Valid programs", source: full, tab: "run" },
+    { id: "input", title: "Reading input → Output", group: "Valid programs", source: input, tab: "run", stdin: "3 2.5" },
     { id: "opt", title: "Constant folding → Optimized TAC", group: "Valid programs", source: opt, tab: "opt" },
     { id: "lexical", title: "Lexical errors", group: "Error handling", source: lexical, tab: "errors" },
     { id: "syntax", title: "Syntax errors", group: "Error handling", source: syntax, tab: "errors" },
@@ -57,6 +54,6 @@ function set(sources: string[], fileTitle: string, runs = true): Example[] {
 
 export const EXAMPLES: Record<string, Example[]> = {
   c: set([cManual, cFull, cInput, cLexical, cSyntax, cSemantic, cOpt], "C"),
-  cpp: set([cppManual, cppFull, cppInput, cppLexical, cppSyntax, cppSemantic, cppOpt], "C++", false),
+  cpp: set([cppManual, cppFull, cppInput, cppLexical, cppSyntax, cppSemantic, cppOpt], "C++"),
   java: set([javaManual, javaFull, javaInput, javaLexical, javaSyntax, javaSemantic, javaOpt], "Java"),
 };
