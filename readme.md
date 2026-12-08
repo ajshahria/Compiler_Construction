@@ -337,14 +337,14 @@ Compiler_Construction/
 │   │   └── tests/                valid/, lexical/, syntax/, semantic/ + run_tests.sh
 │   │
 │   ├── c++_compiler/             "compiler" (Abdul Julil Shahria)
-│   │   ├── Makefile, README.md, docs/grammar.md
+│   │   ├── Makefile, README.md
+│   │   ├── docs/                 grammar.md (formal CFG), PROJECT_REPORT.md
 │   │   ├── src/
 │   │   │   ├── main.cpp          driver
 │   │   │   ├── preprocessor/     #include handling
 │   │   │   ├── lexer/  parser/  ast/  symbol_table/  semantic/
 │   │   │   ├── tac/              Three Address Code generation
 │   │   │   ├── optimizer/        bonus: TAC optimizer
-│   │   │   ├── codegen/          bonus: x86 assembly
 │   │   │   ├── interpreter/      bonus: TAC interpreter
 │   │   │   └── common/           shared types and error reporting
 │   │   ├── examples/             sample programs
@@ -390,7 +390,7 @@ Each compiler folder follows the layout suggested in section 8 of the manual: `s
 | Per-compiler guides | [C](backend/c-compiler/README.md), [C++](backend/c++_compiler/README.md), [Java](backend/javacompiler/README.md) |
 | Formal grammars | [C](backend/c-compiler/docs/grammar.md), [C++](backend/c++_compiler/docs/grammar.md), [Java](backend/javacompiler/docs/language-grammar.md) |
 | Project report (group, manual section 12) | [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) |
-| Per-compiler reports | [C](backend/c-compiler/docs/PROJECT_REPORT.md), [Java](backend/javacompiler/docs/project-report.md) |
+| Per-compiler reports | [C](backend/c-compiler/docs/PROJECT_REPORT.md), [C++](backend/c++_compiler/docs/PROJECT_REPORT.md), [Java](backend/javacompiler/docs/project-report.md) |
 
 ## License
 
