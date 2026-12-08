@@ -51,13 +51,14 @@ const MIN_FONT = 11;
 const MAX_FONT = 26;
 
 /** True if the source reads input (ignoring comments and string literals):
- *  `cin >>` (C++), `scanf(` (C) or a Scanner's `.nextInt()` etc. (Java). */
+ *  `cin >>` (C++), `scanf(` (C) or a Scanner's `.nextInt()`, `.next()`,
+ *  `.nextLine()`, `.next().charAt(0)` etc. (Java). */
 function readsInput(source: string): boolean {
   const code = source
     .replace(/\/\*[\s\S]*?\*\//g, " ")
     .replace(/\/\/.*$/gm, " ")
     .replace(/"(?:\\.|[^"\\\n])*"/g, '""');
-  return /\bcin\s*>>|\bscanf\s*\(|\.next(Int|Float|Double|Boolean)\s*\(/.test(code);
+  return /\bcin\s*>>|\bscanf\s*\(|\.next(Int|Float|Double|Boolean|Line)?\s*\(/.test(code);
 }
 
 type IEditor = Parameters<OnMount>[0];
