@@ -57,6 +57,8 @@ The full formal CFG, the precedence table and the lexical rules are in [`grammar
 | assignment / initializer | value type equals variable type, or int stored into float | |
 | `if` / `while` condition | bool | |
 
+**char and strings (beyond the manual).** The manual's language has no text type. Ordinary C programs such as `char name[50]; scanf("%49s", name); printf("Hello, %s!\n", name);` need one, so the compiler also accepts `char`, char literals (`'A'`, `'\n'`), char arrays with a string initializer (`char s[] = "hi"`, `char s[10] = "hi"`), `%c` and `%s` in `printf`/`scanf`, and `case 'y':`. A char is a small integer: `c + 1` is an int, and char and int assign to each other. In the TAC a char constant is `'A'`, `%c` is `outc x`, `%s` is `outsa a`, and reading a word into a char array is `reads a`; `--run` reports a word that does not fit the array. `--asm` handles `char` but refuses strings, and string functions such as `strlen` are not supported.
+
 ## 4. Compiler architecture
 
 ```text
@@ -290,7 +292,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles every `tests/<category>/*.tri` program and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --run`). Current result: **24 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles every `tests/<category>/*.tri` program and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --run`). Current result: **53 passed, 0 failed**.
 
 | Category | Test | Expected result |
 |---|---|---|

@@ -89,12 +89,14 @@ Every feature in the manual's section 14 table is implemented in all three compi
 | AST visualization with Graphviz (`--dot`) | ✅ | ✅ | ✅ |
 | Improved error recovery | ✅ | ✅ | ✅ |
 | Graphical user interface | ✅ one web IDE for all three compilers | ✅ | ✅ |
+| `char` and strings (beyond section 14) | `char c = 'A';` `%c`, `char name[50];` `scanf("%49s", name)`, `printf("%s")` | `char`, `char name[50];` `cin >> name`, `string s = "hi";` `s + t`, `s == t` | `char`, `String s = "hi";` `+` joins, `sc.next()`, `sc.nextLine()`, `sc.next().charAt(0)` |
 
 In the TAC, an array element is read with `t1 = a[i]` and written with `a[i] = t1` (the index counts elements). A function is a `func f:` … `endfunc` block whose parameters are taken with `formal x`; a call passes each argument with `param x`, then `t2 = call f 2`. A call saves the called function's own variables, so recursion works in `--run` and in the `--asm` output. (The C++ compiler runs the same TAC with `--run`, giving each call its own frame, but has no `--asm`.)
 
 - **Language extensions** beyond that table: C `+= -= *= /= %=`, `continue` in all three.
 - **Real-language program forms.** C: `#include <stdio.h>`, `int main()` and other functions, `return`, type-checked `printf`. C++: `#include <iostream>`, `int main()` and other functions, `cout`. Java: a `class` with `main` and static methods, `System.out.println`, `import`.
-- **Program input** in all three: C `scanf`, C++ `cin >>`, Java `Scanner` (`nextInt`, `nextFloat`, `nextDouble`, `nextBoolean`). Each read becomes the TAC instruction `read x`.
+- **Program input** in all three: C `scanf`, C++ `cin >>`, Java `Scanner` (`nextInt`, `nextFloat`, `nextDouble`, `nextBoolean`, `next`, `nextLine`, `next().charAt(0)`). Each read becomes the TAC instruction `read x`; a word read into a char array is `reads a`, a Java `nextLine()` is `readl x` and `next().charAt(0)` is `readc x`.
+- **`char` and strings** (beyond the manual) in all three: a char is a small integer (`c + 1` is an int; char and int assign to each other, in Java an int only from a literal). C and C++ have char arrays (`char name[50]`, `char s[] = "hi"`), C++ has `string` (needs `#include <string>`) and Java has `String`, with `+` to join and, in C++, `==` / `!=` to compare. String functions (`strlen`, `s.length()`, `.equals`), Java String `==`, arrays of strings, and strings in `--asm` (char works there) are reported as not supported.
 - **Headers phase** in all three (`--headers`): the `#include` headers (C, C++) or `import` lines (Java), with their line numbers.
 - **Optimization** (`--opt`): constant propagation and folding, dead and unreachable code elimination, removal of unused temporaries.
 - **AST visualization**: `--dot` prints the AST as a Graphviz graph (`dot -Tpng ast.dot -o ast.png`), and the web interface draws the AST as a tree diagram.
@@ -108,12 +110,12 @@ The authoritative description is section 5 of the manual. The formal CFG of each
 
 | Element | Supported |
 |---|---|
-| Types | `int`, `float`, `bool` |
+| Types | `int`, `float`, `bool`; beyond the manual: `char`, char arrays (C, C++), `string` (C++), `String` (Java) |
 | Statements | declaration `int x;`, assignment `x = 5;`, `if`, `if-else`, `while`, `print x;`, nested blocks `{ … }` |
 | Arithmetic operators | `+ - * / %` |
 | Relational operators | `< > <= >= == !=` |
 | Logical operators | `&& \|\| !` |
-| Literals | `42`, `3.14`, `true`, `false` |
+| Literals | `42`, `3.14`, `true`, `false`; beyond the manual: `'A'`, `'\n'`, `"text"` |
 | Identifiers | a letter or `_`, then letters, digits or `_` |
 | Comments | `// line` and `/* block */` |
 | Bonus (section 14) | arrays, functions with parameters and `return`, `for`, `do-while`, `switch`, `break`, `continue`, `++`/`--` |
@@ -247,10 +249,10 @@ Every compiler has a `tests/` folder with the four categories required by sectio
 
 | Category | C | C++ | Java | Demonstrates |
 |---|---|---|---|---|
-| `valid/` | 23 | 26 | 22 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, and the `--dot` graph |
-| `lexical/` | 5 | 8 | 5 | invalid characters, invalid identifiers, unterminated comments and strings, unknown headers or imports |
+| `valid/` | 29 | 31 | 25 | programs that compile cleanly to TAC, including the manual's sample (5.5) and TAC example (4.6), programs that read input, loops and switch, arrays and recursive functions, char and strings, and the `--dot` graph |
+| `lexical/` | 5 | 9 | 6 | invalid characters, invalid identifiers, unterminated comments and strings, unknown headers or imports, string methods |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, a broken `for` / `do-while`, a class without `main`, several errors in one file |
-| `semantic/` | 14 | 9 | 11 | all six rules of section 4.5, plus printf/scanf, Scanner and initialization checks, and the rules for arrays, functions, `break`, `continue` and `switch` |
+| `semantic/` | 15 | 10 | 12 | all six rules of section 4.5, plus printf/scanf, Scanner and initialization checks, the rules for arrays, functions, `break`, `continue` and `switch`, and the char and string rules |
 
 Run them all:
 
