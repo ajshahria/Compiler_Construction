@@ -1,0 +1,2 @@
+exit 1
+cannot generate assembly: strings are not supported by --asm

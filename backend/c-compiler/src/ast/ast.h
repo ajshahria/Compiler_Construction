@@ -13,7 +13,8 @@
 
 /* Data types of the language. TYPE_ERROR marks an expression whose type
  * could not be determined (so one mistake does not cause a flood of errors). */
-typedef enum { TYPE_ERROR, TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_VOID } Type;   /* void: functions only */
+typedef enum { TYPE_ERROR, TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_VOID,   /* void: functions only */
+               TYPE_CHAR } Type;                                       /* char (bonus) */
 
 /* Operators stored in BinaryOp / UnaryOp nodes. */
 typedef enum {
@@ -33,7 +34,8 @@ typedef enum {
     EX_BINARY,   /* BinaryOp     */
     EX_UNARY,    /* UnaryOp      */
     EX_INDEX,    /* ArrayIndex   : a[i]      (bonus) */
-    EX_CALL      /* Call         : f(x, y)   (bonus) */
+    EX_CALL,     /* Call         : f(x, y)   (bonus) */
+    EX_CHAR      /* CharLiteral  : 'A'       (bonus) */
 } ExprKind;
 
 typedef struct Expr Expr;
@@ -49,8 +51,9 @@ struct Expr {
     int line;
     Type type;                 /* filled in by the semantic analyzer */
     char *tac_name;            /* Identifier / ArrayIndex / Call: unique name chosen by the semantic analyzer */
+    int by_address;            /* a scanf argument written with '&' */
     union {
-        long integer;
+        long integer;          /* IntLiteral, and the code of a CharLiteral */
         double real;
         int boolean;
         char *name;
@@ -109,9 +112,10 @@ struct Stmt {
     StmtKind kind;
     int line;
     union {
-        /* length > 0 for an array (int a[5];), whose initializer is init_list */
+        /* length > 0 for an array (int a[5];), whose initializer is init_list,
+         * or for a char array the string init_text (char s[] = "hi", escapes kept) */
         struct { Type type; char *name; Expr *init; char *tac_name;
-                 long length; ExprList *init_list; } decl;
+                 long length; ExprList *init_list; char *init_text; } decl;
         /* x = e, a[i] = e, x += e (op is the operator of a compound assignment,
          * or -1), x++ / x-- (incdec is "++" or "--", value is the literal 1) */
         struct { char *name; Expr *index; Expr *value; char *tac_name;
@@ -143,10 +147,13 @@ Expr *ast_binary(Operator op, Expr *left, Expr *right, int line);
 Expr *ast_unary(Operator op, Expr *operand, int line);
 Expr *ast_index(char *name, Expr *index, int line);
 Expr *ast_call(char *name, ExprList *args, int line);
+Expr *ast_char(long code, int line);
 
 Stmt *ast_decl(Type type, char *name, Expr *init, int line);
 Stmt *ast_assign(char *name, Expr *value, int line);
 Stmt *ast_array_decl(Type type, char *name, long length, ExprList *init_list, int line);
+/* char s[N] = "text" (length 0: char s[] = "text", sized to fit the text and '\0') */
+Stmt *ast_string_decl(Type type, char *name, long length, char *text, int line);
 /* target is an Identifier or ArrayIndex; op is -1 for plain '=' */
 Stmt *ast_assign_to(Expr *target, int op, Expr *value, int line);
 Stmt *ast_incdec(Expr *target, int increment, int line);
@@ -178,6 +185,13 @@ ParamList *ast_param_list_append(ParamList *list, Type type, char *name, int lin
 const char *type_name(Type type);
 const char *operator_symbol(Operator op);
 
+/* The characters of a literal's text with escapes kept (\n \t \r \0 \\ \" \'):
+ * writes them into out (if not NULL) and returns how many there are. */
+size_t unescape_text(const char *text, char *out);
+
+/* A char as a quoted constant: 'A', '\n' (buf needs 8 bytes). */
+void char_text(long code, char *buf);
+
 /* #include headers seen by the lexer (C style). */
 int header_included(const char *name);
 
@@ -185,8 +199,9 @@ int header_included(const char *name);
  * as written between the quotes) or a conversion such as %d or %.2f. */
 typedef struct {
     int is_conversion;
-    char conversion;        /* 'd', 'i', 'f' or 'g' (or the bad character) */
+    char conversion;        /* 'd', 'i', 'f', 'g', 'c' or 's' (or the bad character) */
     int precision;          /* digits after %. ; -1 when not given */
+    int width;              /* the 49 of %49s; -1 when not given */
     const char *text;       /* literal text: start and length inside the format */
     size_t length;
 } FormatPiece;

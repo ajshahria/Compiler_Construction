@@ -69,6 +69,8 @@ static const char *token_name(int token)
     case INT:   return "KEYWORD_INT";
     case FLOAT: return "KEYWORD_FLOAT";
     case BOOL:  return "KEYWORD_BOOL";
+    case CHAR:  return "KEYWORD_CHAR";
+    case CHAR_LITERAL: return "CHAR_LITERAL";
     case IF:    return "KEYWORD_IF";
     case ELSE:  return "KEYWORD_ELSE";
     case WHILE: return "KEYWORD_WHILE";
@@ -135,7 +137,8 @@ static int back_end(const char *tac, SymbolTable *table, Mode mode, FILE *out)
     int k = 0;
     for (Symbol *s = table->first_declared; s != NULL; s = s->next_declared, k++) {
         vars[k].name = s->tac_name;
-        vars[k].type = s->type == TYPE_FLOAT ? TAC_FLOAT : s->type == TYPE_BOOL ? TAC_BOOL : TAC_INT;
+        vars[k].type = s->type == TYPE_FLOAT ? TAC_FLOAT : s->type == TYPE_BOOL ? TAC_BOOL
+                     : s->type == TYPE_CHAR ? TAC_CHAR : TAC_INT;
         vars[k].length = (int)s->length;
         vars[k].is_function = s->is_function;
         vars[k].function = s->function;

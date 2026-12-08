@@ -1,0 +1,9 @@
+// flags: --asm
+// --asm does not translate strings (a char array printed with %s).
+#include <stdio.h>
+
+int main() {
+    char s[] = "hi";
+    printf("%s\n", s);
+    return 0;
+}

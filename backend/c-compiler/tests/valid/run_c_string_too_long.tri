@@ -1,0 +1,11 @@
+// flags: --run
+// input: Bartholomew
+// A word longer than the char array is a runtime error, not a buffer overflow.
+#include <stdio.h>
+
+int main() {
+    char name[5];
+    scanf("%s", name);
+    printf("%s\n", name);
+    return 0;
+}

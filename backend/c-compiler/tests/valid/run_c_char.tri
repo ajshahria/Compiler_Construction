@@ -1,0 +1,39 @@
+// flags: --run
+// input: y Grace
+// char (bonus): literals and escapes, %c and %d of a char, char arithmetic,
+// reading a char with scanf(" %c"), a char array from a string, its elements,
+// and switch on a char.
+#include <stdio.h>
+
+int main() {
+    char c = 'A';
+    char next = c + 1;
+    int code = c;
+    char tab = '\t';
+    char answer;
+    char word[] = "hi";
+    char name[10];
+    printf("%c%c %d %d\n", c, next, code, next - c);
+    printf("[%c]\n", tab);
+    scanf(" %c", &answer);
+    scanf("%s", name);
+    if (answer == 'y') {
+        printf("yes, %s\n", name);
+    }
+    word[0] = word[0] - 32;
+    printf("%s has %c then %c\n", word, word[0], word[1]);
+    int i = 0;
+    while (name[i] != '\0') {
+        i++;
+    }
+    printf("%s has %d letters\n", name, i);
+    switch (answer) {
+    case 'y':
+        print 1;
+        break;
+    default:
+        print 0;
+    }
+    print c;
+    return 0;
+}

@@ -15,6 +15,11 @@
  *     outs "text"           print literal text (C escapes such as \n kept)
  *     out x                 print a value: int and bool as %d, float as %g
  *     outf x 2              print a float with 2 digits after the point (%.2f; %f is 6)
+ *     outc x                print a char (%c)
+ *     outsa a               print the char array a up to its '\0' (%s)
+ * and scanf into read x (one word, or for a char one non-space character)
+ * and reads a (%s: one word into the char array a, ended by '\0').
+ * Char constants are written 'A' and '\n'.
  * and `return` in main() jumps to a label at the end of main.
  *
  * Bonus constructs:
@@ -166,6 +171,9 @@ static char *gen_expr(Expr *e)
         return float_text(e->as.real);
     case EX_BOOL:
         return copy_string(e->as.boolean ? "true" : "false");
+    case EX_CHAR:
+        char_text(e->as.integer, text);
+        return copy_string(text);
     case EX_NAME:
         return copy_string(e->tac_name ? e->tac_name : e->as.name);
     case EX_BINARY: {
@@ -283,9 +291,13 @@ static void gen_printf(Stmt *s)
             emit("outs \"%.*s\"\n", (int)text_length, text);
             text_length = 0;
         }
-        char *address = gen_expr(args->items[next_arg++]);
+        char *address = gen_expr(args->items[next_arg++]);   /* %s: the char array's name */
         if (piece.conversion == 'f')
             emit("outf %s %d\n", address, piece.precision < 0 ? 6 : piece.precision);
+        else if (piece.conversion == 'c')
+            emit("outc %s\n", address);
+        else if (piece.conversion == 's')
+            emit("outsa %s\n", address);
         else
             emit("out %s\n", address);       /* %d %i, and %g (a float prints as %g) */
         free(address);
@@ -312,6 +324,20 @@ static void gen_stmt(Stmt *s)
             char *address = gen_expr(s->as.decl.init_list->items[i]);
             emit("%s[%d] = %s\n", s->as.decl.tac_name, (int)i, address);
             free(address);
+        }
+        if (s->as.decl.init_text) {     /* char s[] = "hi": s[0] = 'h'; s[1] = 'i'; s[2] = '\0' */
+            const char *text = s->as.decl.init_text;
+            char *chars = malloc(strlen(text) + 1), quoted[8];
+            if (chars == NULL) {
+                perror("out of memory");
+                exit(2);
+            }
+            size_t n = unescape_text(text, chars);
+            for (size_t i = 0; i <= n; i++) {
+                char_text(i < n ? chars[i] : '\0', quoted);
+                emit("%s[%d] = %s\n", s->as.decl.tac_name, (int)i, quoted);
+            }
+            free(chars);
         }
         break;
 
@@ -493,7 +519,9 @@ static void gen_stmt(Stmt *s)
     case ST_SCANF:                  /* scanf("%d %f", &a, &b) -> read a; read b */
         for (size_t i = 0; i < s->as.printf_stmt.args->count; i++) {
             Expr *target = s->as.printf_stmt.args->items[i];
-            if (target->kind == EX_INDEX) {      /* &a[i]: read a[i] */
+            if (!target->by_address) {           /* %s into a char array: reads a */
+                emit("reads %s\n", target->tac_name);
+            } else if (target->kind == EX_INDEX) {      /* &a[i]: read a[i] */
                 char *index = gen_expr(target->as.index.index);
                 emit("read %s[%s]\n", target->tac_name, index);
                 free(index);
