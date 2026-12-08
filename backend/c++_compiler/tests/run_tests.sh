@@ -10,7 +10,13 @@ for f in tests/*/*.cpp; do
     # a test can opt out of the header rule with a first line:  // flags: --allow-no-header
     extra=$(head -1 "$f" | sed -n 's#^// flags: ##p' | tr -d '\r')
     # strip '\r' so Windows (CRLF) output and checkouts compare equal to the LF .expected files
-    actual=$($COMPILER $extra --headers --tac --opt "$f" 2>&1 | tr -d '\r')
+    if [[ "$extra" == *--run* ]]; then
+        # a --run test gives the program's input on its second line:  // input: 41 1.25
+        input=$(sed -n '2s#^// input: *##p' "$f" | tr -d '\r')
+        actual=$(printf '%s\n' "$input" | $COMPILER $extra "$f" 2>&1 | tr -d '\r')
+    else
+        actual=$($COMPILER $extra --headers --tac --opt "$f" 2>&1 | tr -d '\r')
+    fi
     if [ "$1" == "--update" ]; then echo "$actual" > "$exp"; continue; fi
     if [ "$actual" == "$(tr -d '\r' < "$exp" 2>/dev/null)" ]; then
         pass=$((pass+1)); echo "PASS  $f"

@@ -2,7 +2,7 @@
 
 **Author:** Abdul Julil Shahria · part of [Tricora](../../readme.md), the Compiler Construction Lab project
 
-`compiler` is a small compiler for the lab manual's mini language written in **C++** style. It is built with **Flex**, **Bison** and **C++11**. It takes a program written exactly as in the manual, or the same program written as C++ (`#include <iostream>`, `int main()`, `cout`, `cin`, functions, arrays, `for`, `switch`, …), and produces **Three Address Code (TAC)**, the output the manual requires. A bonus phase then optimizes the TAC, and `--dot` draws the AST with Graphviz.
+`compiler` is a small compiler for the lab manual's mini language written in **C++** style. It is built with **Flex**, **Bison** and **C++11**. It takes a program written exactly as in the manual, or the same program written as C++ (`#include <iostream>`, `int main()`, `cout`, `cin`, functions, arrays, `for`, `switch`, …), and produces **Three Address Code (TAC)**, the output the manual requires. A bonus phase then optimizes the TAC, `--dot` draws the AST with Graphviz, and `--run` runs the program, reading `cin` input from standard input.
 
 ```text
 source file
@@ -13,7 +13,8 @@ source file
   ├─► Semantic analysis         src/semantic/  +  src/symbol_table/    scope and type errors
   ├─► TAC generation            src/tac/             Three Address Code  ◄── required output
   │
-  └─► Optimizer (bonus)         src/optimizer/       --opt
+  ├─► Optimizer (bonus)         src/optimizer/       --opt
+  └─► Interpreter (bonus)       src/interpreter/     --run: runs the TAC, cin reads standard input
 ```
 
 ## What it accepts
@@ -48,7 +49,6 @@ The compiler was trimmed to keep it small and easy to explain. Only features tha
 | `double`, `long`, `long long`, `short`, `const` | `float` and `int` | Real C++ programs that use these types are rejected. |
 | Several variables per declaration (`int a, b;`) | `int a; int b;` | Very common in textbook code, so such programs must be split into one declaration per line. |
 | x86 assembly (`--asm`, `-o`) | — | No machine code: the compiler stops at (optimized) TAC. This was beyond the manual's scope and not graded. |
-| TAC interpreter (`--run`) | — | Programs cannot be run, so their output cannot be seen and the TAC cannot be checked by executing it. `cin` appears as `read x` in the TAC. The website has no Output tab or input box for C++. Not graded either. |
 
 Using a removed operator gives one clear error, for example `'+=' is not supported in this language` or `'?' is not supported in this language`; `int a, b;` gives a syntax error at the `,`.
 
@@ -59,9 +59,10 @@ Using a removed operator gives one clear error, for example `'+=' is not support
 - **It touched every phase.** Each feature ran through the lexer, parser, AST, semantic analyzer and TAC generator, so removing one meant changing all of them consistently, without breaking the bonus features that share the same code (for example `a[i]++` and `a[i] += e` were built by the same helper).
 - **Clear error messages.** Without a special rule, a removed operator such as `?` would only cause a confusing syntax error. A lexer rule now reports each one in a single line.
 - **Tests had to be redone.** Tests that used `+=`, `?:`, `double` or `int a, b;` were rewritten, and the expected outputs regenerated (50 tests now, 51 before). The rewritten programs give exactly the same TAC as before.
-- **Weaker testing.** The tests used to check each program's real output with `--run`; now they compare the TAC text only, so a wrong-but-plausible TAC would not be caught by running it.
-- **The website had to change.** The C++ entry lost its Assembly and Output tabs and its input box, and the examples that showed program output now show TAC.
-- **The three compilers no longer match exactly.** The C and Java compilers still have `--run` and `--asm`, so the shared README, the report and the web interface explain where C++ differs.
+- **The website had to change.** The C++ entry lost its Assembly tab.
+- **The three compilers no longer match exactly.** The C and Java compilers still have `--asm`, so the shared README, the report and the web interface explain where C++ differs.
+
+The TAC interpreter (`--run`) was removed at first and later added back as a new, smaller one (`src/interpreter/`), so C++ programs can read `cin` input and show their output again, on the command line and in the website's Output tab.
 
 ## Requirements
 
@@ -95,6 +96,7 @@ python examples/demo_programs.py                            # build/demo.html: s
 | `--symtab` | the symbol table: name, type, scope, line |
 | `--tac` | Three Address Code (the default) |
 | `--opt` | optimized TAC (bonus) |
+| `--run` | runs the program and prints its output (bonus); `cin` reads whitespace-separated values from standard input, for example `echo "3 2.5" \| build/compiler.exe --run prog.cpp`. Bad or missing input, division by zero and an array index out of range stop it with `Runtime error: ...` and exit status `1` |
 | `--all` | headers, tokens, AST, symbol table, TAC and optimized TAC |
 | `--allow-no-header` | does not require `#include <iostream>` |
 | `--allow-no-main` | does not require `int main()` |
@@ -217,17 +219,17 @@ The functions are generated after `main`.
 ## Tests
 
 ```bash
-make test                          # build, then run all 50 tests
+make test                          # build, then run all 52 tests
 bash tests/run_tests.sh --update   # rewrite the .expected files after an intended change
 ```
 
-Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds the expected output of `--headers --tac --opt`. A test can set compiler flags on its first line (`// flags: --allow-no-header`).
+Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds the expected output of `--headers --tac --opt`. A test can set compiler flags on its first line (`// flags: --allow-no-header`). A test whose flags include `--run` is compared on its program output instead, with the program's input on its second line (`// input: 6 2.5 true`).
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 24 | arrays_functions, beginner_main, cin_float_bool, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, sample_manual, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
+| `valid/` | 26 | arrays_functions, beginner_main, cin_float_bool, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, run_cin, run_cin_bad_input, sample_manual, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
 | `lexical/` | 8 | bad_identifier, bad_string, include_after_code, invalid_char, missing_header, unknown_header, unsupported_features, unterminated_comment |
 | `syntax/` | 9 | bad_main, main_without_braces, main_without_type, missing_semicolon, no_main, statement_outside_main, two_mains, unbalanced, void_main |
 | `semantic/` | 9 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, redeclaration, scope_violation, type_mismatch, undeclared |
 
-Current result: **50 passed, 0 failed**.
+Current result: **52 passed, 0 failed**.
