@@ -113,7 +113,7 @@ The grammar below is the core language shared by all three compilers. `ε` is th
 
 The layered `<expr>` rules state precedence and associativity in the grammar itself. In the Bison files the same language is written more compactly as one ambiguous `expression` rule plus precedence declarations (chapter 6); both forms accept exactly the same programs.
 
-Each compiler's complete grammar, including its real-language form and the bonus constructs, is in its own grammar file: [C](../backend/c-compiler/docs/grammar.md), [C++](../backend/c++_compiler/docs/grammar.md), [Java](../backend/javacompiler/docs/language-grammar.md).
+Each compiler's complete grammar, including its real-language form and the bonus constructs, is in its own grammar file: [C](../backend/c-compiler/docs/grammar.md), [C++](../backend/c++_compiler/docs/grammar.md), [Java](../backend/javacompiler/docs/language-grammar.md). Each compiler also has its own report in the same chapter structure: [C](../backend/c-compiler/docs/PROJECT_REPORT.md), [C++](../backend/c++_compiler/docs/PROJECT_REPORT.md), [Java](../backend/javacompiler/docs/project-report.md).
 
 ### 3.3 Typing rules
 

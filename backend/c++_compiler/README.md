@@ -36,7 +36,7 @@ source file
 
 Every bonus feature of manual section 14 is kept: arrays, functions, `for` / `do-while` / `switch-case`, unary operators with `++` / `--`, constant folding and dead code elimination (`--opt`), AST visualization with Graphviz (`--dot`), error recovery and the web interface.
 
-The full grammar, including the precedence table and the error-recovery rules, is in [`docs/grammar.md`](docs/grammar.md).
+The full grammar, including the precedence table and the error-recovery rules, is in [`docs/grammar.md`](docs/grammar.md). The compiler's own project report (manual section 12) is [`docs/PROJECT_REPORT.md`](docs/PROJECT_REPORT.md).
 
 ## What was removed, and the consequences
 
@@ -179,7 +179,8 @@ c++_compiler/
 ├── Makefile                       make, make test, make clean
 ├── README.md                      this file
 ├── docs/
-│   └── grammar.md                 formal CFG, precedence, lexical elements, error recovery
+│   ├── grammar.md                 formal CFG, precedence, lexical elements, error recovery
+│   └── PROJECT_REPORT.md          the compiler's project report (manual section 12)
 ├── src/
 │   ├── main.cpp                   command-line driver: runs the phases in order
 │   ├── preprocessor/headers.*     known headers and the #include rules
@@ -190,6 +191,7 @@ c++_compiler/
 │   ├── semantic/semantic.*        scope and type checking
 │   ├── tac/tac.*                  Three Address Code generation
 │   ├── optimizer/optimizer.*      bonus: constant folding and propagation, dead and unreachable code
+│   ├── interpreter/interpreter.*  bonus: --run, executes the TAC (cin reads standard input)
 │   └── common/                    types.h, diagnostics.* (error messages and counts)
 ├── examples/
 │   ├── sample.cpp                 the manual's sample program (section 5.5)
