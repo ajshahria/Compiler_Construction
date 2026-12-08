@@ -1,0 +1,13 @@
+// flags: --tac
+// TAC for char and char arrays: char constants, a string stored one element
+// at a time with its '\0', %c (outc), %s (outsa) and scanf %s (reads).
+#include <stdio.h>
+
+int main() {
+    char c = 'A';
+    char s[] = "hi\n";
+    char name[20];
+    scanf("%19s", name);
+    printf("%c%s%s", c + 1, s, name);
+    return 0;
+}

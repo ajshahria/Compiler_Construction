@@ -1,0 +1,12 @@
+exit 1
+line 10: semantic error: the string "abc" (3 characters plus '\0') does not fit in char array 's' of size 3
+line 11: semantic error: type mismatch: cannot initialize int array 'n' with a string (only a char array holds one)
+line 12: semantic error: type mismatch: '%s' in printf expects a char array, got an int
+line 13: semantic error: '%d' in scanf needs the address of 'x' (write &x)
+line 14: semantic error: '%s' in scanf takes the char array without '&' (write name, not &name)
+line 15: semantic error: '%9s' in scanf reads up to 9 characters plus '\0', but array 'name' has size 4
+line 16: semantic error: invalid expression: array 'name' used without an index (write name[i])
+line 17: semantic error: invalid expression: array 'name' used without an index (write name[i])
+line 18: semantic error: type mismatch: '%c' in printf expects a char, got a float
+line 19: semantic error: type mismatch: '%c' in scanf reads a char, but 'x' is an int
+Compilation failed: 10 semantic error(s).

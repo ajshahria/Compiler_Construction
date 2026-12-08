@@ -146,8 +146,8 @@ static int preprocessor_line(const char *line)
     return used;
 }
 
-/* A string literal may only use the escapes \n \t \r \0 \\ \" and \'. */
-static void check_escapes(const char *text)
+/* A string or char literal may only use the escapes \n \t \r \0 \\ \" and \'. */
+static void check_escapes(const char *text, const char *literal)
 {
     for (const char *c = text; *c != '\0'; c++) {
         if (*c != '\\')
@@ -155,7 +155,9 @@ static void check_escapes(const char *text)
         c++;
         if (strchr("ntr0\\\"'", *c) == NULL) {
             char bad[3] = { '\\', *c, '\0' };
-            lexical_error("unsupported escape sequence in string literal", bad);
+            char message[64];
+            snprintf(message, sizeof message, "unsupported escape sequence in %s literal", literal);
+            lexical_error(message, bad);
         }
     }
 }
@@ -198,10 +200,24 @@ ID      {LETTER}({LETTER}|{DIGIT})*
                           /* the text between the quotes, escapes kept */
                           yylval.text = copy_text(yytext + 1);
                           yylval.text[yyleng - 2] = '\0';
-                          check_escapes(yylval.text);
+                          check_escapes(yylval.text, "string");
                           return STRING_LITERAL;
                         }
 \"(\\.|[^"\\\n])*       { lexical_error("unterminated string literal", yytext); }
+
+ /* ----- char literals: 'A', '\n' (bonus) ----- */
+\'(\\.|[^'\\\n])*\'     {
+                          char inside[256], one = 0;
+                          snprintf(inside, sizeof inside, "%.*s", yyleng - 2, yytext + 1);
+                          check_escapes(inside, "char");
+                          if (unescape_text(inside, NULL) != 1)
+                              lexical_error("a char literal holds exactly one character", yytext);
+                          else
+                              unescape_text(inside, &one);
+                          yylval.integer = one;
+                          return CHAR_LITERAL;
+                        }
+\'(\\.|[^'\\\n])*       { lexical_error("unterminated char literal", yytext); }
 
  /* ----- keywords (must come before the identifier rule) ----- */
 "return"                { return RETURN; }
@@ -211,6 +227,7 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 "int"                   { return INT; }
 "float"                 { return FLOAT; }
 "bool"                  { return BOOL; }
+"char"                  { return CHAR; }        /* char and char arrays (bonus) */
 "if"                    { return IF; }
 "else"                  { return ELSE; }
 "while"                 { return WHILE; }

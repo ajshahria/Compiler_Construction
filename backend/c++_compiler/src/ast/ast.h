@@ -12,7 +12,8 @@ enum class NodeKind {
     Program, Block, DeclGroup, VarDecl, Assign, If, While, DoWhile, Break, Continue,
     Return, Switch, Print, Cout, Cin,
     Binary, Unary, IntLit, FloatLit, BoolLit, Ident,
-    Index, Call, Function      // bonus: a[i], f(x, y), int f(int x) { ... }
+    Index, Call, Function,     // bonus: a[i], f(x, y), int f(int x) { ... }
+    CharLit, StrLit            // 'A' and "text" (beyond the manual)
 };
 
 struct Node {
@@ -34,6 +35,7 @@ struct BlockNode : Node {
 
 // A variable, or (bonus) an array: 'int a[5];' 'int b[] = {1, 2};' (length > 0,
 // initial values in initList; length -1 marks a bad size, reported by semantic analysis).
+// A char array may instead start with a string: 'char s[10] = "hi";' (hasText, text).
 struct VarDeclNode : Node {
     Type declType;
     std::string name;
@@ -41,8 +43,10 @@ struct VarDeclNode : Node {
     Node* init;         // may be null
     long length;        // arrays: number of elements; 0 for a variable
     std::vector<Node*> initList;
+    bool hasText;
+    std::string text;
     VarDeclNode(Type t, const std::string& n, Node* i, int l)
-        : Node(NodeKind::VarDecl, l), declType(t), name(n), init(i), length(0) {}
+        : Node(NodeKind::VarDecl, l), declType(t), name(n), init(i), length(0), hasText(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
@@ -157,9 +161,22 @@ struct BoolLitNode : Node {
     void print(std::ostream& os, int indent) const;
 };
 
+struct CharLitNode : Node {
+    long value;         // the character's code
+    CharLitNode(long v, int l) : Node(NodeKind::CharLit, l), value(v) {}
+    void print(std::ostream& os, int indent) const;
+};
+
+struct StrLitNode : Node {
+    std::string text;   // escapes already turned into characters
+    StrLitNode(const std::string& t, int l) : Node(NodeKind::StrLit, l), text(t) {}
+    void print(std::ostream& os, int indent) const;
+};
+
 struct IdentNode : Node {
     std::string name, uname;
-    IdentNode(const std::string& n, int l) : Node(NodeKind::Ident, l), name(n) {}
+    bool whole;         // a whole char array (cin >> s, cout << s); set by semantic analysis
+    IdentNode(const std::string& n, int l) : Node(NodeKind::Ident, l), name(n), whole(false) {}
     void print(std::ostream& os, int indent) const;
 };
 

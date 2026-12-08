@@ -42,10 +42,11 @@ if (flag == true) { print y; } else { print x; }
 | Functions | `int add(int a, int b) { return a + b; }`, `void show(float v) { ... }` | Defined at the top level; recursion works. Each argument must fit its parameter, a `void` function is not a value, and `main` cannot be called. They also work in the manual's form without `main`. |
 | Return | `return 0;`, `return a + b;` | Only inside a function, with a value of the function's type (none for `void`). |
 | Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `scanf("%d", &a[i]);` | One dimension, a positive size, an `int` index. An array is only used with an index; `--run` reports an index out of bounds. |
-| Loops and switch | `for (int i = 0; i < n; i++)`, `do { ... } while (c);`, `switch (x) { case 1: ... break; default: ... }`, `break`, `continue` | `for (;;)` loops until `break`. Case labels are `int` constants and fall through as in C. |
+| Loops and switch | `for (int i = 0; i < n; i++)`, `do { ... } while (c);`, `switch (x) { case 1: ... break; default: ... }`, `break`, `continue` | `for (;;)` loops until `break`. Case labels are `int` or char constants (`case 'y':`) and fall through as in C. |
 | Increment and compound assignment | `x++`, `--x`, `a[i]++`, `x += 2`, `-=`, `*=`, `/=`, `%=` | Statements, typed like `x = x + 2`. |
 | Output | `printf("x = %d, y = %.2f\n", x, y);` | `%d %i` (int, bool), `%f %.Nf %g` (float), `%%`, and the escapes `\n \t \r \0 \\ \" \'`. Each conversion is type-checked against its argument. |
 | Input | `scanf("%d %f", &a, &b);` | `%d %i` read into an `int` or `bool`, `%f %g` into a `float`. Only conversions and spaces may appear in the format. |
+| `char` and strings (beyond the manual) | `char c = 'A';`, `scanf(" %c", &c);`, `printf("%c", c);`, `char name[50];`, `char s[] = "hi";`, `scanf("%49s", name);`, `printf("Hello, %s!\n", name);`, `name[0]` | A char is a small integer: `c + 1` is an `int`, and char and int assign to each other. A string initializer must fit its array with its `'\0'`. `%s` takes a char array without `&` (a width such as `%49s` is allowed); `--run` reports input that does not fit. String functions (`strlen`, ...) are not supported, and `--asm` supports `char` but not strings. |
 
 Comments (`//` and `/* */`) and whitespace are discarded everywhere. Files can use any extension; the compiler's own tests use `.tri` and the web editor uses `.c`.
 
@@ -151,7 +152,7 @@ print x
 L4:
 ```
 
-`printf` and `scanf` become TAC instructions of their own: `outs "text"`, `out x` (a `%d` or `%g` value), `outf x 2` (`%.2f`), and `read x`.
+`printf` and `scanf` become TAC instructions of their own: `outs "text"`, `out x` (a `%d` or `%g` value), `outf x 2` (`%.2f`), `outc x` (`%c`), `outsa a` (`%s` of char array `a`), `read x`, and `reads a` (`%s` into char array `a`). A char constant is written `'A'`, and `char s[] = "hi"` becomes `s[0] = 'h'`, `s[1] = 'i'`, `s[2] = '\0'`.
 
 **Optimized TAC** (`--opt`). Constant propagation and folding, removal of the branch that can never run, and removal of unused temporaries. For example, `a = 4; b = a * 2 + 1; c = b - a; if (a > 100) print 0; else print c * 10;` becomes:
 
@@ -231,7 +232,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 46 tests
+make test                          # build, then run all 53 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -239,9 +240,9 @@ Each `tests/<category>/<name>.tri` is paired with `<name>.expected`. Its first l
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 23 | arithmetic, asm_function, asm_printf, asm_small, c_printf, control, dot_ast, headers, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_crlf_includes, run_c_hello, run_c_printf, run_division_by_zero, run_loops_switch, run_manual_sample, run_scanf, run_scanf_bad_input, run_types_and_scopes, scanf_tac |
+| `valid/` | 29 | arithmetic, asm_char, asm_function, asm_printf, asm_small, asm_string_error, c_printf, char_string_tac, control, dot_ast, headers, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_char, run_c_crlf_includes, run_c_hello, run_c_printf, run_c_string_input, run_c_string_too_long, run_division_by_zero, run_loops_switch, run_manual_sample, run_scanf, run_scanf_bad_input, run_types_and_scopes, scanf_tac |
 | `lexical/` | 5 | c_bad_header, c_unterminated_string, invalid_character, invalid_identifier, unterminated_comment |
 | `syntax/` | 4 | bad_for_loop, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 14 | array_function_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
+| `semantic/` | 15 | array_function_errors, c_char_string_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
 
-Current result: **46 passed, 0 failed**.
+Current result: **53 passed, 0 failed**.

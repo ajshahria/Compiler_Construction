@@ -1,0 +1,21 @@
+// char and strings (bonus): %s with an int, %d without '&', a string too long
+// for its array, a char array used without an index outside %s, %s with '&',
+// a width too big for the array, %c with a float, and a string in an int array.
+#include <stdio.h>
+
+int main() {
+    int x = 1;
+    float f = 1.5;
+    char name[4];
+    char s[3] = "abc";
+    int n[] = "no";
+    printf("%s\n", x);
+    scanf("%d", x);
+    scanf("%s", &name);
+    scanf("%9s", name);
+    printf("%d\n", name);
+    x = name;
+    printf("%c\n", f);
+    scanf("%c", &x);
+    return 0;
+}

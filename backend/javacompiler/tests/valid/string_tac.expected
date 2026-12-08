@@ -1,0 +1,9 @@
+exit 0
+read name
+readl line
+c = 'A'
+t1 = "Hi, " + name
+t2 = t1 + c
+text = t2
+t3 = text + line
+print t3

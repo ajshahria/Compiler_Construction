@@ -15,6 +15,8 @@ Operand Operand::temp(const std::string& n, Type t) { Operand o; o.kind = Temp; 
 Operand Operand::intc(long v) { Operand o; o.kind = IntC; o.iv = v; o.ty = TY_INT; return o; }
 Operand Operand::floatc(double v) { Operand o; o.kind = FloatC; o.fv = v; o.ty = TY_FLOAT; return o; }
 Operand Operand::boolc(bool v) { Operand o; o.kind = BoolC; o.iv = v ? 1 : 0; o.ty = TY_BOOL; return o; }
+Operand Operand::charc(long v) { Operand o; o.kind = CharC; o.iv = v; o.ty = TY_CHAR; return o; }
+Operand Operand::strc(const std::string& t) { Operand o; o.kind = StrC; o.name = t; o.ty = TY_STRING; return o; }
 
 namespace {
 
@@ -79,7 +81,7 @@ public:
     // Convert an int operand to float (constants are converted directly).
     Operand toFloat(const Operand& o) {
         if (o.ty == TY_FLOAT) return o;
-        if (o.kind == Operand::IntC) return Operand::floatc((double)o.iv);
+        if (o.kind == Operand::IntC || o.kind == Operand::CharC) return Operand::floatc((double)o.iv);
         Operand t = newTemp(TY_FLOAT);
         Instr i; i.op = Op::IntToFloat; i.result = t; i.a = o; i.ty = TY_FLOAT; emit(i);
         return t;
@@ -90,6 +92,8 @@ public:
             case NodeKind::IntLit:   return Operand::intc(static_cast<IntLitNode*>(n)->value);
             case NodeKind::FloatLit: return Operand::floatc(static_cast<FloatLitNode*>(n)->value);
             case NodeKind::BoolLit:  return Operand::boolc(static_cast<BoolLitNode*>(n)->value);
+            case NodeKind::CharLit:  return Operand::charc(static_cast<CharLitNode*>(n)->value);
+            case NodeKind::StrLit:   return Operand::strc(static_cast<StrLitNode*>(n)->text);
             case NodeKind::Ident: {
                 IdentNode* id = static_cast<IdentNode*>(n);
                 return Operand::var(id->uname, id->type);
@@ -124,11 +128,13 @@ public:
         Operand r = expr(b->right);
         Type opTy = l.ty;
         // mixed int/float arithmetic or comparison: promote the int side
-        if (l.ty != r.ty && isNumeric(l.ty) && isNumeric(r.ty)) {
+        if (l.ty != r.ty && isNumeric(l.ty) && isNumeric(r.ty) && (l.ty == TY_FLOAT || r.ty == TY_FLOAT)) {
             l = toFloat(l);
             r = toFloat(r);
             opTy = TY_FLOAT;
         }
+        else if (l.ty == TY_STRING || r.ty == TY_STRING) opTy = TY_STRING;   // join / compare text
+        else if (isInteger(l.ty) && isInteger(r.ty)) opTy = TY_INT;          // a char computes as an int
         Instr i;
         const std::string& o = b->op;
         if (o == "+") i.op = Op::Add;       else if (o == "-") i.op = Op::Sub;
@@ -164,6 +170,14 @@ public:
                     Instr in; in.op = Op::Store; in.result = Operand::var(d->uname, d->declType);
                     in.a = Operand::intc((long)k); in.b = v; in.ty = d->declType;
                     emit(in);
+                }
+                if (d->hasText) {                                       // char s[] = "hi"
+                    std::string text = d->text + '\0';
+                    for (size_t k = 0; k < text.size(); k++) {
+                        Instr in; in.op = Op::Store; in.result = Operand::var(d->uname, TY_CHAR);
+                        in.a = Operand::intc((long)k); in.b = Operand::charc(text[k]); in.ty = TY_CHAR;
+                        emit(in);
+                    }
                 }
                 if (d->init) {
                     Operand v = expr(d->init);
@@ -310,8 +324,12 @@ public:
                 CoutNode* c = static_cast<CoutNode*>(n);
                 for (size_t k = 0; k < c->items.size(); k++) {
                     Instr i;
-                    if (c->items[k].kind == 0) {
-                        Operand v = expr(c->items[k].expr);
+                    Node* e = c->items[k].expr;
+                    if (c->items[k].kind == 0 && e->kind == NodeKind::Ident && static_cast<IdentNode*>(e)->whole) {
+                        i.op = Op::OutArr;                     // cout << s  (a char array)
+                        i.a = Operand::var(static_cast<IdentNode*>(e)->uname, TY_CHAR); i.ty = TY_CHAR;
+                    } else if (c->items[k].kind == 0) {
+                        Operand v = expr(e);
                         i.op = Op::Out; i.a = v; i.ty = v.ty;
                     } else if (c->items[k].kind == 1) {
                         i.op = Op::OutStr; i.label = c->items[k].text;
@@ -334,7 +352,7 @@ public:
                         continue;
                     }
                     IdentNode* v = static_cast<IdentNode*>(c->vars[k]);
-                    Instr i; i.op = Op::Read;
+                    Instr i; i.op = v->whole ? Op::ReadStr : Op::Read;   // ReadStr: cin >> s (a char array)
                     i.result = Operand::var(v->uname, v->type);
                     i.ty = v->type;
                     emit(i);
@@ -377,9 +395,27 @@ TacProgram generateTAC(BlockNode* program, const SymbolTable& table) {
     return g.prog;
 }
 
+// Show text with escapes so it prints on one line: "a\nb" or '\n'.
+static std::string quoted(const std::string& s, char q = '"') {
+    std::string r(1, q);
+    for (size_t i = 0; i < s.size(); i++) {
+        char c = s[i];
+        if (c == '\n') r += "\\n";
+        else if (c == '\t') r += "\\t";
+        else if (c == '\r') r += "\\r";
+        else if (c == '\0') r += "\\0";
+        else if (c == q) { r += '\\'; r += q; }
+        else if (c == '\\') r += "\\\\";
+        else r += c;
+    }
+    return r + q;
+}
+
 std::string operandStr(const Operand& o) {
     std::ostringstream ss;
     switch (o.kind) {
+        case Operand::CharC:  ss << quoted(std::string(1, (char)o.iv), '\''); break;
+        case Operand::StrC:   ss << quoted(o.name); break;
         case Operand::Var:
         case Operand::Temp:   ss << o.name; break;
         case Operand::IntC:   ss << o.iv; break;
@@ -409,20 +445,6 @@ static const char* opSym(Op op) {
     }
 }
 
-// Show a string with escapes so it prints on one line: "a\nb".
-static std::string quoted(const std::string& s) {
-    std::string r = "\"";
-    for (size_t i = 0; i < s.size(); i++) {
-        char c = s[i];
-        if (c == '\n') r += "\\n";
-        else if (c == '\t') r += "\\t";
-        else if (c == '"') r += "\\\"";
-        else if (c == '\\') r += "\\\\";
-        else r += c;
-    }
-    return r + "\"";
-}
-
 std::string instrStr(const Instr& i) {
     std::ostringstream ss;
     switch (i.op) {
@@ -441,6 +463,8 @@ std::string instrStr(const Instr& i) {
         case Op::Load:       ss << operandStr(i.result) << " = " << operandStr(i.a) << "[" << operandStr(i.b) << "]"; break;
         case Op::Store:      ss << operandStr(i.result) << "[" << operandStr(i.a) << "] = " << operandStr(i.b); break;
         case Op::ReadElem:   ss << "read " << operandStr(i.result) << "[" << operandStr(i.a) << "]"; break;
+        case Op::ReadStr:    ss << "reads " << operandStr(i.result); break;
+        case Op::OutArr:     ss << "outsa " << operandStr(i.a); break;
         case Op::Func:       ss << "func " << i.label << ":"; break;
         case Op::Formal:     ss << "formal " << operandStr(i.result); break;
         case Op::Return:     ss << "return"; if (i.a.kind != Operand::None) ss << " " << operandStr(i.a); break;

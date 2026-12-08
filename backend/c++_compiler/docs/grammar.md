@@ -48,7 +48,8 @@ The `expr` rule is ambiguous as written; Bison resolves it with precedence decla
 ID        → [A-Za-z_][A-Za-z0-9_]*
 INT_LIT   → [0-9]+
 FLOAT_LIT → [0-9]+ '.' [0-9]* | '.' [0-9]+ | (either of those or [0-9]+) followed by an optional exponent e[+-]?[0-9]+
-STRING_LIT → "..." | '.'      with the escapes \n \t \r \0 \\ \" \'    (only allowed as a cout item)
+STRING_LIT → "..."            with the escapes \n \t \r \0 \\ \" \'    (see "char and strings" below)
+CHAR_LIT  → '.'               one character or escape
 comments  → '//' … end of line   |   '/*' … '*/'     (discarded)
 ```
 
@@ -117,3 +118,23 @@ expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
 
 `a[i]++` is rewritten to `a[i] = a[i] + 1` in the parser, like `x++`. Functions are
 generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no conflicts.
+
+## char and strings (beyond the manual)
+
+```
+type          ::= ... | "char" | "string"          ("std::string" is the same token)
+declarator    ::= ... | IDENTIFIER "[" INT_LIT "]" "=" STRING_LIT
+                | IDENTIFIER "[" "]" "=" STRING_LIT
+expr          ::= ... | CHAR_LIT | STRING_LIT
+case_value    ::= ... | CHAR_LIT
+cout_item     → expr | 'endl'       (a STRING_LIT or CHAR_LIT written directly is printed as text)
+```
+
+`CHAR_LIT → '.'` (one character or escape). `STRING_LIT` is now an expression, so it is no
+longer a separate `cout_item`; the parser turns a literal item back into plain text, which
+keeps the TAC `outs "..."`. A `.name` after an identifier (`s.length()`) is a lexical error:
+member functions are not supported.
+
+- A char is a small integer (`c + 1` is an `int`); char and int assign to each other, and `switch` takes an `int` or a `char`.
+- A char array is used whole only in `cin >> s` and `cout << s`; `char s[N] = "text"` needs N ≥ length + 1.
+- `string` needs `#include <string>`. `string + string` and `string + char` give a `string` (two literals cannot be joined); `==` and `!=` compare two strings. Arrays of strings are not supported.

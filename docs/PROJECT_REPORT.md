@@ -145,6 +145,16 @@ Every optional feature of section 14 is implemented in all three compilers:
 
 The project also goes beyond section 14 with program input (`scanf`, `cin`, `Scanner`), a TAC interpreter (`--run`) in all three compilers, and, in the C and Java compilers, 32-bit x86 assembly output (`--asm`). Section 6 says these are not required; they were kept because they make it possible to check that the generated TAC really computes the right result.
 
+**char and strings go beyond the manual.** The manual's language has only `int`, `float` and `bool`, so a program that asks for a name, such as `char name[50]; scanf("%49s", name); printf("Hello, %s!\n", name);`, was rejected with "unexpected IDENT". All three compilers now accept text as well. This is an extension, not part of the graded language:
+
+| | C | C++ | Java |
+|---|---|---|---|
+| char | `char c = 'A';` `%c`, `scanf(" %c", &c)` | `char c = 'A'; cin >> c; cout << c;` | `char c = 'A';` `sc.next().charAt(0)` |
+| Text | char arrays: `char name[50];` `char s[] = "hi";` `scanf("%49s", name)`, `printf("%s")` | char arrays with `cin >>` / `cout <<`, and `string` (needs `<string>`): `s + t`, `s == t` | `String s = "hi";` `+` joins, `sc.next()`, `sc.nextLine()` |
+| Not supported (clear error) | `strlen` and other string functions, strings in `--asm` | `s.length()`, arrays of strings | `.equals`, String `==`, `s.length()`, `String[]`, strings in `--asm` |
+
+A char is a small integer in all three: `c + 1` is an int, and a char can be stored in an int. An int goes into a char freely in C and C++, and in Java only as a literal. The shared TAC gained char and string constants (`'A'`, `"text"`) and the instructions `outc`, `outsa`, `reads`, `readl` and `readc`; `--asm` supports `char` but not strings.
+
 ### 3.5 Keeping the C++ compiler small: what was removed
 
 After the rest of the project was finished, the C++ compiler was trimmed to keep it small and easy to explain (about 930 lines of source were removed, most of them the assembly generator and the interpreter). Only features that the manual does not award as bonuses were removed, so every item of section 14 above still works, as does every required check of sections 4 and 5.
@@ -576,21 +586,21 @@ Each compiler has a `tests/` folder with the four categories required by section
 
 | Category | C | C++ | Java | What the tests demonstrate |
 |---|---|---|---|---|
-| `valid/` | 23 | 26 | 22 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, optimization, `--run`, `--asm` and `--dot` |
-| `lexical/` | 5 | 8 | 5 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports |
+| `valid/` | 29 | 31 | 25 | non-trivial programs compiling cleanly to TAC: the manual's sample (5.5) and TAC example (4.6), nested scopes and shadowing, every operator, input, loops and `switch`, arrays and recursive functions, char and strings, optimization, `--run`, `--asm` and `--dot` |
+| `lexical/` | 5 | 9 | 6 | invalid characters, identifiers starting with a digit, unterminated comments and strings, unknown headers or imports, string methods |
 | `syntax/` | 4 | 9 | 5 | missing semicolons and parentheses, unbalanced braces, broken `for` / `do-while`, a misplaced or missing `main`, several errors in one file |
-| `semantic/` | 14 | 9 | 11 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array and function rules |
-| **Total** | **46** | **52** | **43** | |
+| `semantic/` | 15 | 10 | 12 | one program for each of the six rules of section 4.5, plus `printf`/`scanf`, `Scanner`, initialization, `break`/`continue`/`switch`, array, function, char and string rules |
+| **Total** | **53** | **59** | **48** | |
 
 ### 12.2 Results
 
 ```sh
-make -C backend/c-compiler test        # 46 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 52  Failed: 0
-make -C backend/javacompiler test      # 43 passed, 0 failed
+make -C backend/c-compiler test        # 53 passed, 0 failed
+make -C backend/c++_compiler test      # Passed: 59  Failed: 0
+make -C backend/javacompiler test      # 48 passed, 0 failed
 ```
 
-All 141 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
+All 160 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.
 
 ### 12.3 Required test categories (section 15)
 

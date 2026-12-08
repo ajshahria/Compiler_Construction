@@ -143,6 +143,11 @@ def compile_source(req: CompileRequest):
 
     phases, errors, seen, summary, exit_code = {}, [], set(), "", 0
     for tab_id, r in results.items():
+        if tab_id == "asm" and r["code"] == 1 and r["stderr"].startswith("cannot generate assembly:"):
+            # The program compiled, but --asm cannot translate it (strings): say so in the
+            # Assembly tab instead of reporting a compile error.
+            phases[tab_id] = r["stderr"].strip()
+            continue
         phases[tab_id] = strip_section_header(r["stdout"])
         phase_errors, phase_summary = parse_errors(r["stderr"])
         summary = summary or phase_summary

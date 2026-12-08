@@ -124,3 +124,21 @@ These productions extend the grammar above (`src/parser/parser.y`):
 A class must contain exactly one `main`; the other members are static methods. The size
 in `new int[n]` must be an integer literal (checked by the semantic analyzer). The grammar
 has no conflicts.
+
+## char and String (beyond the manual)
+
+```
+<type>         ::= ... | "char" | "String"
+<primary>      ::= ... | CHAR_LITERAL | STRING_LITERAL
+                 | SCANNER_READ "(" ")" "." "charAt" "(" INT_LITERAL ")"     (sc.next().charAt(0))
+<case>         ::= ... | "case" CHAR_LITERAL ":" <stmt-list>
+```
+
+`SCANNER_READ` also covers `sc.next` (one word) and `sc.nextLine` (the rest of the line).
+`CHAR_LITERAL` is `'(\\.|[^'\\\n])'`; `STRING_LITERAL` is a double-quoted string on one
+line. Both allow the escapes `\n \t \r \0 \\ \" \'`. `name.length()` is a lexical error
+(String methods are not supported).
+
+- A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal. A `switch` takes an `int` or a `char`.
+- `+` with a `String` operand gives a `String` (the other operand is converted to text).
+- `==` / `!=` on strings is an error (Java compares strings with `.equals()`, not supported). `String[]` arrays are not supported. `charAt` takes only index 0.

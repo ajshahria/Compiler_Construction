@@ -26,12 +26,13 @@ source file
 | Class wrapper | `class Main { public static void main(String[] args) { ... } }` (or `public class`) | `--strict` makes the wrapper compulsory. |
 | Methods | `static int add(int a, int b) { return a + b; }`, `static void show(float v) { ... }` | In the class next to `main`, or among the statements in the bare form. Recursion works. A method sees its parameters and its own variables (Java has no global variables). Each argument must fit its parameter; a non-void method must end with a `return` ("missing return statement"). Array parameters are not supported. |
 | Arrays | `int[] a = new int[5];`, `int[] b = {1, 2, 3};`, `a[i] = 3;`, `a[i]++`, `a.length`, `a[i] = sc.nextInt();` | One dimension; the size in `new int[n]` must be an integer literal. `--run` reports an index out of bounds. |
-| Types | `int`, `float`, `boolean` (`bool` also works) | An `int` value may be stored in a `float` variable; every other mix is an error. |
+| Types | `int`, `float`, `boolean` (`bool` also works), and `char`, `String` (see below) | An `int` value may be stored in a `float` variable; every other mix is an error, except the char rules below. |
 | Output | `System.out.println(x);` | `print x;` also works. |
 | Loops and branches | `for`, `do-while`, `switch` / `case` / `default`, `break`, `continue` | `break` is only allowed inside a loop or `switch`, `continue` inside a loop. |
 | Operators | `i++`, `i--` | |
 | Imports | `import java.util.Scanner;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
-| Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`) and `nextBoolean`. A read must be the whole right side of `=`, and its type must match the variable. |
+| Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`), `nextBoolean`, and for text `next()` (one word), `nextLine()` (the rest of the line) and `next().charAt(0)` (one char). A read must be the whole right side of `=`, and its type must match the variable. |
+| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as are `s.length()` and `String[]` arrays. `--asm` does not support strings. |
 | Java rule | `int total; total = total + 1;` | A variable must be given a value before it is used ("might not have been initialized"). |
 
 The full grammar of the core language (BNF, precedence table, dangling-else rule, lexical rules and error recovery) is in [`docs/language-grammar.md`](docs/language-grammar.md).
@@ -194,7 +195,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 43 tests
+make test                          # build, then run all 48 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -202,9 +203,9 @@ Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first 
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 22 | asm_small, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_scanner, run_scanner_no_input, run_stress, scanner_tac, smoke, sum_three, switch_case |
-| `lexical/` | 5 | bad_character, bad_import, invalid_identifier, scanner_method, unterminated_comment |
+| `valid/` | 25 | asm_small, asm_string_error, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_scanner, run_scanner_no_input, run_stress, run_strings, scanner_tac, smoke, string_tac, sum_three, switch_case |
+| `lexical/` | 6 | bad_character, bad_import, invalid_identifier, scanner_method, string_literals, unterminated_comment |
 | `syntax/` | 5 | missing_class, missing_main, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 11 | array_method_errors, break_outside_loop, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, type_mismatch, undeclared, uninitialized |
+| `semantic/` | 12 | array_method_errors, break_outside_loop, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, string_errors, type_mismatch, undeclared, uninitialized |
 
-Current result: **43 passed, 0 failed**.
+Current result: **48 passed, 0 failed**.

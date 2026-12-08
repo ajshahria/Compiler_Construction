@@ -1,0 +1,13 @@
+// flags: --run
+// input: Ada
+// The program from the bug report: a word read with scanf("%49s") into a
+// char array and printed with %s.
+#include <stdio.h>
+
+int main() {
+    char name[50];
+    printf("Enter your first name: ");
+    scanf("%49s", name);
+    printf("Hello, %s!\n", name);
+    return 0;
+}

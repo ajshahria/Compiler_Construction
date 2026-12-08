@@ -27,18 +27,24 @@
  *   - ++ / -- and compound assignments (+= ...) follow the typing of the
  *     operator and of assignment: x += e is valid when x = x + e is
  *   - printf needs #include <stdio.h>; its conversions (%d %i %f %g, with an
- *     optional precision such as %.2f) must match the number and types of the
- *     arguments: %d/%i take an int or bool, %f/%g take a float
+ *     optional precision such as %.2f, %c and %s) must match the number and
+ *     types of the arguments: %d/%i take an int, bool or char, %f/%g take a
+ *     float, %c a char or int, %s a char array (its name, without an index)
+ *   - scanf: %c reads into &c (a char), %s into a char array given without
+ *     '&' (a width such as %49s must leave room for the '\0'); every other
+ *     conversion needs &x
+ *   - char s[N] = "text" needs a char array with room for the text and '\0'
  *
- * Typing rules:
- *   + - * /      int,int -> int; any mix of int/float -> float
+ * Typing rules (a char counts as a number: its code):
+ *   + - * /      int,int -> int; any mix of int/float -> float (char is int)
  *   %            int,int -> int
  *   < > <= >=    numeric operands -> bool
  *   == !=        two numbers or two bools -> bool
  *   && || !      bool operands -> bool
- *   unary -      numeric -> same type
- *   An int value may be stored in a float variable (widening); every other
- *   combination must match exactly.
+ *   unary -      numeric -> same type (a char gives an int)
+ *   An int or char value may be stored in a float variable (widening), and
+ *   an int and a char may be stored in each other; every other combination
+ *   must match exactly.
  */
 #include "semantic.h"
 
@@ -70,18 +76,25 @@ static void semantic_error(int line, const char *format, ...)
 /* "an int", "a float", "a bool" - for readable messages. */
 static const char *with_article(Type t)
 {
-    return t == TYPE_INT ? "an int" : t == TYPE_FLOAT ? "a float" : t == TYPE_VOID ? "no" : "a bool";
+    return t == TYPE_INT ? "an int" : t == TYPE_FLOAT ? "a float" : t == TYPE_VOID ? "no"
+         : t == TYPE_CHAR ? "a char" : "a bool";
+}
+
+static int is_integer(Type t)
+{
+    return t == TYPE_INT || t == TYPE_CHAR;
 }
 
 static int is_numeric(Type t)
 {
-    return t == TYPE_INT || t == TYPE_FLOAT;
+    return is_integer(t) || t == TYPE_FLOAT;
 }
 
 /* Can a value of type `value` be stored in a variable of type `target`? */
 static int is_assignable(Type target, Type value)
 {
-    return target == value || (target == TYPE_FLOAT && value == TYPE_INT);
+    return target == value || (target == TYPE_FLOAT && is_integer(value))
+        || (is_integer(target) && is_integer(value));
 }
 
 /* Reports a name that is not visible here. If it was declared in a block
@@ -132,7 +145,7 @@ static Type binary_type(Operator op, Type left, Type right, int line)
         return (left == TYPE_FLOAT || right == TYPE_FLOAT) ? TYPE_FLOAT : TYPE_INT;
 
     case OP_MOD:
-        if (left != TYPE_INT || right != TYPE_INT) {
+        if (!is_integer(left) || !is_integer(right)) {
             semantic_error(line, "invalid expression: operator '%%' needs int operands, got %s and %s",
                            type_name(left), type_name(right));
             return TYPE_ERROR;
@@ -187,7 +200,7 @@ static Type check_unary(Expr *e)
                        type_name(operand));
         return TYPE_ERROR;
     }
-    return operand;
+    return operand == TYPE_CHAR ? TYPE_INT : operand;
 }
 
 /* Computes, stores and returns the type of an expression. */
@@ -200,6 +213,7 @@ static Type check_expr(Expr *e)
     case EX_INT:   e->type = TYPE_INT;   break;
     case EX_FLOAT: e->type = TYPE_FLOAT; break;
     case EX_BOOL:  e->type = TYPE_BOOL;  break;
+    case EX_CHAR:  e->type = TYPE_CHAR;  break;
     case EX_NAME: {
         Symbol *s = symtab_lookup(table, e->as.name);
         e->type = TYPE_ERROR;
@@ -303,39 +317,65 @@ static void check_condition(Expr *cond, const char *keyword, int line)
         semantic_error(line, "type mismatch: %s condition must be bool, got %s", keyword, type_name(t));
 }
 
+/* The array a printf / scanf argument names by itself (printf("%s", name)),
+ * or NULL. Such a name is not an expression (check_expr would reject an array
+ * without an index), so its type and TAC name are filled in here. */
+static Symbol *array_argument(Expr *e)
+{
+    if (e->kind != EX_NAME)
+        return NULL;
+    Symbol *s = symtab_lookup(table, e->as.name);
+    if (s == NULL || s->is_function || s->length == 0)
+        return NULL;
+    e->type = s->type;
+    e->tac_name = s->tac_name;
+    return s;
+}
+
+/* The array arguments of printf / scanf (NULL for the others); each other
+ * argument is checked as an expression. The caller frees the result. */
+static Symbol **check_io_args(ExprList *args, size_t count)
+{
+    Symbol **arrays = malloc((count ? count : 1) * sizeof *arrays);
+    if (arrays == NULL) {
+        perror("out of memory");
+        exit(2);
+    }
+    for (size_t i = 0; i < count; i++) {
+        arrays[i] = array_argument(args->items[i]);
+        if (arrays[i] == NULL)
+            check_expr(args->items[i]);   /* reports an undeclared variable */
+    }
+    return arrays;
+}
+
 /* printf: the format's conversions against the arguments. */
 static void check_printf(Stmt *s)
 {
     const char *format = s->as.printf_stmt.format;
     ExprList *args = s->as.printf_stmt.args;
     size_t count = args ? args->count : 0;
-    Type *types = NULL;
 
     if (!header_included("stdio.h") && !printf_reported) {
         semantic_error(s->line, "'printf' is not declared: add #include <stdio.h>");
         printf_reported = 1;             /* once, not for every printf */
     }
-    if (count > 0) {
-        types = malloc(count * sizeof *types);
-        if (types == NULL) {
-            perror("out of memory");
-            exit(2);
-        }
-    }
-    for (size_t i = 0; i < count; i++)
-        types[i] = check_expr(args->items[i]);
+    Symbol **arrays = check_io_args(args, count);
 
     size_t pos = 0, used = 0;
     FormatPiece piece;
     int result;
     while ((result = format_next(format, &pos, &piece)) != 0) {
-        if (result < 0) {
+        if (result < 0 || piece.width >= 0) {
             if (piece.conversion == 0)
                 semantic_error(s->line, "printf format ends with an incomplete conversion '%%'");
+            else if (piece.width >= 0)
+                semantic_error(s->line, "unsupported conversion '%%%d%c' in printf format (a width is only supported in scanf %%Ns)",
+                               piece.width, piece.conversion);
             else
-                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%f, %%g, %%.Nf or %%%%)",
+                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%c, %%s, %%f, %%g, %%.Nf or %%%%)",
                                piece.precision >= 0 ? "." : "", piece.conversion);
-            free(types);
+            free(arrays);
             return;
         }
         if (!piece.is_conversion)
@@ -344,24 +384,40 @@ static void check_printf(Stmt *s)
             used++;
             continue;
         }
-        Type t = types[used];
-        int is_int_conv = piece.conversion == 'd' || piece.conversion == 'i';
-        if (t != TYPE_ERROR && is_int_conv && t == TYPE_FLOAT)
-            semantic_error(s->line, "type mismatch: '%%%c' in printf expects an int, got a float (use %%f)",
-                           piece.conversion);
-        else if (t != TYPE_ERROR && !is_int_conv && t != TYPE_FLOAT)
-            semantic_error(s->line, "type mismatch: '%%%c' in printf expects a float, got %s (use %%d)",
-                           piece.conversion, with_article(t));
-        used++;
+        Expr *arg = args->items[used];
+        Symbol *array = arrays[used++];
+        Type t = arg->type;
+        char c = piece.conversion;
+        if (t == TYPE_ERROR)
+            continue;
+        if (c == 's') {
+            if (array == NULL)
+                semantic_error(s->line, "type mismatch: '%%s' in printf expects a char array, got %s", with_article(t));
+            else if (t != TYPE_CHAR)
+                semantic_error(s->line, "type mismatch: '%%s' in printf expects a char array, but '%s' is an array of %s",
+                               arg->as.name, type_name(t));
+        } else if (array != NULL) {
+            semantic_error(s->line, "invalid expression: array '%s' used without an index (write %s[i])",
+                           arg->as.name, arg->as.name);
+        } else if (c == 'c') {
+            if (!is_integer(t))
+                semantic_error(s->line, "type mismatch: '%%c' in printf expects a char, got %s", with_article(t));
+        } else if ((c == 'd' || c == 'i') && t == TYPE_FLOAT) {
+            semantic_error(s->line, "type mismatch: '%%%c' in printf expects an int, got a float (use %%f)", c);
+        } else if ((c == 'f' || c == 'g') && t != TYPE_FLOAT) {
+            semantic_error(s->line, "type mismatch: '%%%c' in printf expects a float, got %s (use %%%c)",
+                           c, with_article(t), t == TYPE_CHAR ? 'c' : 'd');
+        }
     }
     if (used != count)
         semantic_error(s->line, "printf format has %d conversion(s) but %d argument(s) were given",
                        (int)used, (int)count);
-    free(types);
+    free(arrays);
 }
 
-/* scanf: only conversions (%d %i for int/bool, %f %g for float) and spaces in
- * the format, one declared variable (&x) per conversion, of a matching type. */
+/* scanf: only conversions and spaces in the format, one variable per
+ * conversion, of a matching type: &x for %d %i %f %g %c, a char array
+ * (its name, no '&') for %s. */
 static void check_scanf(Stmt *s)
 {
     const char *format = s->as.printf_stmt.format;
@@ -372,8 +428,7 @@ static void check_scanf(Stmt *s)
         semantic_error(s->line, "'scanf' is not declared: add #include <stdio.h>");
         printf_reported = 1;
     }
-    for (size_t i = 0; i < count; i++)
-        check_expr(args->items[i]);      /* each is a variable: reports an undeclared one */
+    Symbol **arrays = check_io_args(args, count);
 
     size_t pos = 0, used = 0;
     FormatPiece piece;
@@ -386,8 +441,9 @@ static void check_scanf(Stmt *s)
                 semantic_error(s->line, "unsupported conversion '%%.%d%c' in scanf format (scanf takes no precision: use %%f)",
                                piece.precision, piece.conversion);
             else
-                semantic_error(s->line, "unsupported conversion '%%%c' in scanf format (use %%d, %%i or %%f)",
+                semantic_error(s->line, "unsupported conversion '%%%c' in scanf format (use %%d, %%i, %%f, %%c, %%s or %%Ns)",
                                piece.conversion);
+            free(arrays);
             return;
         }
         if (!piece.is_conversion) {
@@ -399,7 +455,8 @@ static void check_scanf(Stmt *s)
                     continue;
                 }
                 if (c != ' ') {
-                    semantic_error(s->line, "scanf format may contain only conversions (%%d, %%i, %%f) and spaces");
+                    semantic_error(s->line, "scanf format may contain only conversions (%%d, %%i, %%f, %%c, %%s) and spaces");
+                    free(arrays);
                     return;
                 }
             }
@@ -409,21 +466,44 @@ static void check_scanf(Stmt *s)
             used++;
             continue;
         }
-        Expr *target = args->items[used++];
+        Expr *target = args->items[used];
+        Symbol *array = arrays[used++];
         Type t = target->type;
-        int is_int_conv = piece.conversion == 'd' || piece.conversion == 'i';
+        const char *name = expr_name(target);
+        char c = piece.conversion;
         if (t == TYPE_ERROR)
             continue;
-        if (is_int_conv && t == TYPE_FLOAT)
-            semantic_error(s->line, "type mismatch: '%%%c' in scanf reads an int, but '%s' is a float (use %%f)",
-                           piece.conversion, expr_name(target));
-        else if (!is_int_conv && t != TYPE_FLOAT)
-            semantic_error(s->line, "type mismatch: '%%%c' in scanf reads a float, but '%s' is %s (use %%d)",
-                           piece.conversion, expr_name(target), with_article(t));
+        if (c == 's') {
+            if (array == NULL)
+                semantic_error(s->line, "type mismatch: '%%s' in scanf reads a word into a char array, but '%s' is %s",
+                               name, with_article(t));
+            else if (t != TYPE_CHAR)
+                semantic_error(s->line, "type mismatch: '%%s' in scanf reads a word into a char array, but '%s' is an array of %s",
+                               name, type_name(t));
+            else if (target->by_address)
+                semantic_error(s->line, "'%%s' in scanf takes the char array without '&' (write %s, not &%s)", name, name);
+            else if (piece.width >= 0 && piece.width + 1 > array->length)
+                semantic_error(s->line, "'%%%ds' in scanf reads up to %d characters plus '\\0', but array '%s' has size %ld",
+                               piece.width, piece.width, name, array->length);
+        } else if (array != NULL) {
+            semantic_error(s->line, "invalid expression: array '%s' used without an index (write %s[i])", name, name);
+        } else if (!target->by_address) {
+            semantic_error(s->line, "'%%%c' in scanf needs the address of '%s' (write &%s)", c, name, name);
+        } else if (c == 'c') {
+            if (t != TYPE_CHAR)
+                semantic_error(s->line, "type mismatch: '%%c' in scanf reads a char, but '%s' is %s", name, with_article(t));
+        } else if ((c == 'd' || c == 'i') && (t == TYPE_FLOAT || t == TYPE_CHAR)) {
+            semantic_error(s->line, "type mismatch: '%%%c' in scanf reads an int, but '%s' is %s (use %%%c)",
+                           c, name, with_article(t), t == TYPE_FLOAT ? 'f' : 'c');
+        } else if ((c == 'f' || c == 'g') && t != TYPE_FLOAT) {
+            semantic_error(s->line, "type mismatch: '%%%c' in scanf reads a float, but '%s' is %s (use %%%c)",
+                           c, name, with_article(t), t == TYPE_CHAR ? 'c' : 'd');
+        }
     }
     if (used != count)
         semantic_error(s->line, "scanf format has %d conversion(s) but %d variable(s) were given",
                        (int)used, (int)count);
+    free(arrays);
 }
 
 /* A program with main(): only declarations (globals) and other functions may
@@ -490,6 +570,13 @@ static void check_array_decl(Stmt *s)
             semantic_error(s->line, "type mismatch: value %d in the initializer of %s array '%s' is %s value",
                            (int)i + 1, type_name(s->as.decl.type), s->as.decl.name, with_article(t));
     }
+    const char *text = s->as.decl.init_text;
+    if (text != NULL && s->as.decl.type != TYPE_CHAR)
+        semantic_error(s->line, "type mismatch: cannot initialize %s array '%s' with a string (only a char array holds one)",
+                       type_name(s->as.decl.type), s->as.decl.name);
+    else if (text != NULL && (long)unescape_text(text, NULL) + 1 > s->as.decl.length)
+        semantic_error(s->line, "the string \"%s\" (%d characters plus '\\0') does not fit in char array '%s' of size %ld",
+                       text, (int)unescape_text(text, NULL), s->as.decl.name, s->as.decl.length);
     if (s->as.decl.length < 0)
         semantic_error(s->line, "array '%s' must have a positive size", s->as.decl.name);
     else if (init != NULL && (long)init->count > s->as.decl.length)
@@ -552,8 +639,8 @@ static void check_assign(Stmt *s)
 static void check_switch(Stmt *s)
 {
     Type t = check_expr(s->as.switch_stmt.value);
-    if (t != TYPE_ERROR && t != TYPE_INT)
-        semantic_error(s->line, "type mismatch: switch value must be an int, got %s", type_name(t));
+    if (t != TYPE_ERROR && !is_integer(t))
+        semantic_error(s->line, "type mismatch: switch value must be an int or char, got %s", type_name(t));
 
     StmtList *body = s->as.switch_stmt.body;
     Stmt *first_default = NULL;

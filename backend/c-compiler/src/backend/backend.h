@@ -16,6 +16,13 @@
  *     x = a[i]         a[i] = x        read a[i]
  *     func f:          formal x        return x  /  return     endfunc
  *     param x          x = call f 2    call f 2
+ * and for char and strings (constants 'A', '\n' and "text"):
+ *     outc x           (printf %c)     outsa a   (printf %s of char array a)
+ *     reads a          (one word into char array a, ended by '\0')
+ *     readl x          (the rest of the input line into string x)
+ *     readc x          (one word into char x, keeping its first character)
+ * read x reads one non-space character into a char and one word into a
+ * string; x = a + b with a string operand joins the two as text.
  * TAC text carries no types, so tac_build gets the declared type of every
  * variable from the symbol table; the type of each temporary is worked out
  * from the instruction that defines it.
@@ -31,7 +38,7 @@
 #ifndef TAC_BACKEND_H
 #define TAC_BACKEND_H
 
-typedef enum { TAC_INT, TAC_FLOAT, TAC_BOOL } TacType;
+typedef enum { TAC_INT, TAC_FLOAT, TAC_BOOL, TAC_CHAR, TAC_STRING } TacType;
 
 /* One declared variable: its TAC name (x, or x@3 for a shadowing one) and type.
  * An array has its number of elements in length; a function has is_function

@@ -91,6 +91,13 @@ Expr *ast_call(char *name, ExprList *args, int line)
     return e;
 }
 
+Expr *ast_char(long code, int line)
+{
+    Expr *e = new_expr(EX_CHAR, line);
+    e->as.integer = code;
+    return e;
+}
+
 /* ---------- statement constructors ---------- */
 
 static Stmt *new_stmt(StmtKind kind, int line)
@@ -127,6 +134,14 @@ Stmt *ast_array_decl(Type type, char *name, long length, ExprList *init_list, in
     s->as.decl.init_list = init_list;
     if (s->as.decl.length <= 0)
         s->as.decl.length = -1;            /* reported by the semantic analyzer */
+    return s;
+}
+
+Stmt *ast_string_decl(Type type, char *name, long length, char *text, int line)
+{
+    Stmt *s = ast_decl(type, name, NULL, line);
+    s->as.decl.length = length > 0 ? length : (long)unescape_text(text, NULL) + 1;
+    s->as.decl.init_text = text;
     return s;
 }
 
@@ -307,13 +322,15 @@ ParamList *ast_param_list_append(ParamList *list, Type type, char *name, int lin
 }
 
 /* Supported conversions: %d %i (int, bool), %f %g (float), with an optional
- * precision such as %.2f, and %% for a literal percent sign. */
+ * precision such as %.2f, %c (char), %s (char array), with an optional width
+ * such as %49s, and %% for a literal percent sign. */
 int format_next(const char *format, size_t *pos, FormatPiece *piece)
 {
     size_t i = *pos;
     piece->is_conversion = 0;
     piece->conversion = 0;
     piece->precision = -1;
+    piece->width = -1;
     piece->text = format + i;
     piece->length = 0;
     if (format[i] == '\0')
@@ -333,6 +350,10 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
         *pos = i + 1;
         return 1;
     }
+    if (format[i] >= '1' && format[i] <= '9') {    /* a width: %49s */
+        for (piece->width = 0; format[i] >= '0' && format[i] <= '9'; i++)
+            piece->width = piece->width * 10 + (format[i] - '0');
+    }
     if (format[i] == '.') {
         int digits = 0, value = 0;
         for (i++; format[i] >= '0' && format[i] <= '9'; i++, digits++)
@@ -343,15 +364,14 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
     if (format[i] == '\0')
         return -1;
     *pos = i + 1;
-    if (format[i] == 'd' || format[i] == 'i') {
-        piece->is_conversion = 1;
-        return piece->precision < 0 ? 1 : -1;      /* %.2d is not supported */
-    }
-    if (format[i] == 'f' || format[i] == 'g') {
-        piece->is_conversion = 1;
-        return 1;
-    }
-    return -1;
+    if (strchr("difgcs", format[i]) == NULL)
+        return -1;
+    piece->is_conversion = 1;
+    if (piece->width >= 0 && format[i] != 's')     /* only %Ns takes a width */
+        return -1;
+    if (piece->precision >= 0 && format[i] != 'f' && format[i] != 'g')
+        return -1;                                 /* %.2d is not supported */
+    return 1;
 }
 
 StmtList *ast_list_new(void)
@@ -384,7 +404,38 @@ const char *type_name(Type type)
     case TYPE_FLOAT: return "float";
     case TYPE_BOOL:  return "bool";
     case TYPE_VOID:  return "void";
+    case TYPE_CHAR:  return "char";
     default:         return "error";
+    }
+}
+
+size_t unescape_text(const char *text, char *out)
+{
+    size_t n = 0;
+    for (const char *c = text; *c != '\0'; c++) {
+        char ch = *c;
+        if (ch == '\\' && c[1] != '\0') {
+            c++;
+            ch = *c == 'n' ? '\n' : *c == 't' ? '\t' : *c == 'r' ? '\r' : *c == '0' ? '\0' : *c;
+        }
+        if (out != NULL)
+            out[n] = ch;
+        n++;
+    }
+    return n;
+}
+
+void char_text(long code, char *buf)
+{
+    char c = (char)code;
+    switch (c) {
+    case '\n': strcpy(buf, "'\\n'");  break;
+    case '\t': strcpy(buf, "'\\t'");  break;
+    case '\r': strcpy(buf, "'\\r'");  break;
+    case '\0': strcpy(buf, "'\\0'");  break;
+    case '\\': strcpy(buf, "'\\\\'"); break;
+    case '\'': strcpy(buf, "'\\''");  break;
+    default:   snprintf(buf, 8, "'%c'", c);
     }
 }
 
@@ -470,6 +521,12 @@ static void print_expr(Expr *e, int depth)
     case EX_BOOL:
         put("BoolLiteral %s\n", e->as.boolean ? "true" : "false");
         break;
+    case EX_CHAR: {
+        char text[8];
+        char_text(e->as.integer, text);
+        put("CharLiteral %s\n", text);
+        break;
+    }
     case EX_NAME:
         put("Identifier %s\n", e->as.name);
         break;
@@ -513,6 +570,10 @@ static void print_stmt(Stmt *s, int depth)
                 s->as.decl.length, s->line);
             for (size_t i = 0; s->as.decl.init_list && i < s->as.decl.init_list->count; i++)
                 print_expr(s->as.decl.init_list->items[i], depth + 1);
+            if (s->as.decl.init_text) {
+                indent(depth + 1);
+                put("StringLiteral \"%s\"\n", s->as.decl.init_text);
+            }
             break;
         }
         put("VarDecl %s %s (line %d)\n", type_name(s->as.decl.type), s->as.decl.name, s->line);

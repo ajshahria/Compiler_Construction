@@ -24,14 +24,21 @@
  *     its parameters, its own variables and the other methods (Java has no
  *     global variables). Array parameters are not supported.
  *
- * Typing rules:
- *   + - * /      numeric operands; int if both are int, otherwise float
+ *   - char and String (bonus): sc.next() and sc.nextLine() read a String,
+ *     sc.next().charAt(0) a char; == on strings is rejected (Java compares
+ *     strings with .equals(), which this language does not have); no
+ *     String[] arrays
+ *
+ * Typing rules (a char counts as a number: its code):
+ *   +            a String on either side -> String (the other side as text)
+ *   + - * /      numeric operands; int if both are int or char, otherwise float
  *   %            numeric operands; same result rule
  *   < > <= >=    numeric operands -> boolean
- *   == !=        two numbers or two booleans -> boolean
+ *   == !=        two numbers, two booleans or two chars -> boolean
  *   && || !      boolean operands -> boolean
- *   unary -      numeric -> same type
- *   An int value may be stored in a float variable (widening); every other
+ *   unary -      numeric -> same type (a char gives an int)
+ *   An int or char value may be stored in a float variable and a char in an
+ *   int (widening); an int literal may be stored in a char; every other
  *   combination must match exactly.
  */
 #include "semantic/semantic.h"
@@ -86,10 +93,17 @@ void semanticError(int line, const std::string& message) {
     ++errorCount;
 }
 
-bool isNumeric(Type t) { return t == Type::Int || t == Type::Float; }
+bool isNumeric(Type t) { return t == Type::Int || t == Type::Float || t == Type::Char; }
 
 bool isAssignable(Type target, Type value) {
-    return target == value || (target == Type::Float && value == Type::Int);
+    return target == value || (target == Type::Float && (value == Type::Int || value == Type::Char)) ||
+           (target == Type::Int && value == Type::Char);
+}
+
+/* isAssignable, plus Java's narrowing of an int constant: char c = 65; */
+bool fits(Type target, Type value, Node* source) {
+    return isAssignable(target, value) ||
+           (target == Type::Char && value == Type::Int && source->kind == "literal");
 }
 
 std::string withArticle(Type t) {
@@ -99,12 +113,16 @@ std::string withArticle(Type t) {
 Type declaredType(const std::string& name) {
     if (name == "int") return Type::Int;
     if (name == "float") return Type::Float;
+    if (name == "char") return Type::Char;
+    if (name == "String") return Type::String;
     if (name == "void") return Type::Void;
-    return Type::Bool;
+    return Type::Bool;                       // boolean
 }
 
 Type literalType(const std::string& text) {
     if (text == "true" || text == "false") return Type::Bool;
+    if (text[0] == '"') return Type::String;
+    if (text[0] == '\'') return Type::Char;
     return text.find_first_of(".eE") != std::string::npos ? Type::Float : Type::Int;
 }
 
@@ -184,6 +202,14 @@ Type checkBinary(Node* n) {
                                "' needs boolean operands, got " + operands);
         return Type::Error;
     }
+    if (op == "+" && (left == Type::String || right == Type::String)) {
+        if (left != Type::Void && right != Type::Void) return Type::String;   // joined as text
+    }
+    if ((op == "==" || op == "!=") && (left == Type::String || right == Type::String)) {
+        semanticError(n->line, "invalid expression: '" + op + "' on a String compares references; compare strings "
+                               "with .equals() (not supported in this language)");
+        return Type::Error;
+    }
     if (op == "==" || op == "!=") {
         if (left == right || (isNumeric(left) && isNumeric(right))) return Type::Bool;
         semanticError(n->line, "invalid expression: cannot compare " + operands + " using '" + op + "'");
@@ -194,7 +220,7 @@ Type checkBinary(Node* n) {
         semanticError(n->line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
         return Type::Error;
     }
-    // + - * / %
+    // + - * / %  (a char counts as an int)
     if (isNumeric(left) && isNumeric(right))
         return (left == Type::Float || right == Type::Float) ? Type::Float : Type::Int;
     semanticError(n->line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
@@ -209,7 +235,7 @@ Type checkUnary(Node* n) {
         semanticError(n->line, "invalid expression: operator '!' needs a boolean operand, got " + typeName(operand));
         return Type::Error;
     }
-    if (isNumeric(operand)) return operand;
+    if (isNumeric(operand)) return operand == Type::Char ? Type::Int : operand;
     semanticError(n->line, "invalid expression: unary '-' needs a numeric operand, got " + typeName(operand));
     return Type::Error;
 }
@@ -321,11 +347,25 @@ Type checkRead(Node* read, Type target, const std::string& variable) {
                                       scanner + " = new Scanner(System.in);)");
         return Type::Error;
     }
-    Type reads = method == "nextInt" ? Type::Int : method == "nextBoolean" ? Type::Bool : Type::Float;
+    std::string shown = call + "()";                 // the call as written
+    bool charAt = !read->children.empty();           // sc.next().charAt(0)
+    if (charAt) {
+        shown += ".charAt(" + read->children[0]->text + ")";
+        if (method != "next" || read->children[0]->text != "0") {
+            semanticError(read->line, "unsupported read " + shown + ": the only charAt is " + scanner +
+                                      ".next().charAt(0), which reads a char");
+            return Type::Error;
+        }
+    }
+    Type reads = charAt ? Type::Char
+               : method == "nextInt" ? Type::Int : method == "nextBoolean" ? Type::Bool
+               : method == "next" || method == "nextLine" ? Type::String : Type::Float;
     if (reads != target) {
-        std::string right = target == Type::Int ? "nextInt" : target == Type::Bool ? "nextBoolean" : "nextFloat";
-        semanticError(read->line, "type mismatch: " + call + "() reads " + withArticle(reads) + ", but '" +
-                                  variable + "' is " + withArticle(target) + " (use " + scanner + "." + right + "())");
+        std::string right = target == Type::Int ? "nextInt()" : target == Type::Bool ? "nextBoolean()"
+                          : target == Type::Char ? "next().charAt(0)" : target == Type::String ? "next()"
+                          : "nextFloat()";
+        semanticError(read->line, "type mismatch: " + shown + " reads " + withArticle(reads) + ", but '" +
+                                  variable + "' is " + withArticle(target) + " (use " + scanner + "." + right + ")");
         return Type::Error;
     }
     return target;
@@ -390,7 +430,7 @@ void checkDeclaration(Node* n) {
         Node* init = n->children[1];
         Type value = init->kind == "read" ? checkRead(init, type, name) : checkExpr(init);
         if (value == Type::Error) return;
-        if (!isAssignable(type, value))
+        if (!fits(type, value, init))
             semanticError(n->line, "type mismatch: cannot initialize " + typeName(type) + " variable '" +
                                    name + "' with " + withArticle(value) + " value");
         else
@@ -405,6 +445,10 @@ void checkArrayDeclaration(Node* n) {
     Node* init = n->children.at(1);
     int length = 0;
 
+    if (type == Type::String) {
+        semanticError(n->line, "String[] arrays are not supported (array '" + name + "')");
+        return;
+    }
     if (init->kind == "new_array") {
         if (init->text != n->text)
             semanticError(n->line, "type mismatch: cannot initialize " + n->text + "[] array '" + name +
@@ -423,7 +467,7 @@ void checkArrayDeclaration(Node* n) {
         length = static_cast<int>(init->children.size());
         for (std::size_t i = 0; i < init->children.size(); ++i) {
             Type t = checkExpr(init->children[i]);
-            if (t != Type::Error && !isAssignable(type, t))
+            if (t != Type::Error && !fits(type, t, init->children[i]))
                 semanticError(n->line, "type mismatch: value " + std::to_string(i + 1) + " in the initializer of " +
                                        n->text + "[] array '" + name + "' is " + withArticle(t) + " value");
         }
@@ -448,7 +492,7 @@ void checkAssignment(Node* n) {
     if (source->kind == "read") value = checkRead(source, target->type, n->text);
     n->tacName = target->tacName;
     if (value == Type::Error) return;
-    if (!isAssignable(target->type, value))
+    if (!fits(target->type, value, source))
         semanticError(n->line, "invalid assignment: cannot assign " + withArticle(value) + " value to " +
                                typeName(target->type) + " variable '" + n->text + "'");
     else
@@ -465,7 +509,7 @@ void checkElementAssignment(Node* n) {
         return;
     }
     Type value = checkExpr(source);
-    if (target && value != Type::Error && !isAssignable(target->type, value))
+    if (target && value != Type::Error && !fits(target->type, value, source))
         semanticError(n->line, "invalid assignment: cannot assign " + withArticle(value) + " value to an element of " +
                                typeName(target->type) + "[] array '" + n->text + "'");
 }
@@ -517,8 +561,8 @@ void checkLoopBody(Node* body) {
 
 void checkSwitch(Node* n) {
     Type selector = checkExpr(n->children.at(0));
-    if (selector != Type::Error && selector != Type::Int && selector != Type::Bool)
-        semanticError(n->line, "type mismatch: switch selector must be int or boolean, got " + typeName(selector));
+    if (selector != Type::Error && selector != Type::Int && selector != Type::Bool && selector != Type::Char)
+        semanticError(n->line, "type mismatch: switch selector must be int, char or boolean, got " + typeName(selector));
 
     std::vector<std::string> seen;
     bool hasDefault = false;

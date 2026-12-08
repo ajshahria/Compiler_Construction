@@ -148,8 +148,9 @@ void printHeaders(std::ostream& os) {
     os << "------------------------------------------------------------------------\n";
     for (size_t i = 0; i < included.size(); i++) {
         const Included& h = included[i];
-        std::string role = (h.name == "iostream" || h.name == "bits/stdc++.h")
-                               ? "enables cout / endl" : "accepted (no effect)";
+        std::string role = h.name == "bits/stdc++.h" ? "enables cout / endl, string"
+                         : h.name == "iostream" ? "enables cout / endl"
+                         : h.name == "string" ? "enables string" : "accepted (no effect)";
         os << std::left << std::setw(20) << ("<" + h.name + ">") << std::setw(6) << h.line
            << std::setw(14) << h.info->category << role << "  - " << h.info->purpose << "\n";
     }

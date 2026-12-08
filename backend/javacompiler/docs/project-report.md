@@ -52,6 +52,8 @@ The complete CFG, precedence table and lexical rules are in [`language-grammar.m
 | `if`/`while`/`for`/`do-while` condition | boolean | |
 | `switch` selector | int or boolean; each case label must have the same type | |
 
+**char and String (beyond the manual).** The manual's language has no text type, but a Java program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A';`, `case 'y':`), `String` (`String s = "hi";`), `+` joining a `String` with any value, and the Scanner reads `next()`, `nextLine()` and `next().charAt(0)`. A char is a small integer: `c + 1` is an int, a char may be stored in an int, and an int goes into a char only as a literal. String `==` is an error, because Java compares strings with `.equals()`, which is not supported; `s.length()` and `String[]` arrays are not supported either. In the TAC a String read is `read s`, `nextLine()` is `readl s` and `next().charAt(0)` is `readc c`. `--asm` refuses strings.
+
 ## 4. Compiler architecture
 
 ```text
@@ -183,7 +185,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **31 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **48 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

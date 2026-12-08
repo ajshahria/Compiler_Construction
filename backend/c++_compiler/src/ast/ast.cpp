@@ -23,6 +23,7 @@ void VarDeclNode::print(std::ostream& os, int indent) const {
     if (length != 0) {
         os << "ArrayDecl " << typeName(declType) << " " << name << "[" << length << "] (line " << line << ")\n";
         for (size_t i = 0; i < initList.size(); i++) initList[i]->print(os, indent + 1);
+        if (hasText) StrLitNode(text, line).print(os, indent + 1);
         return;
     }
     os << "VarDecl " << typeName(declType) << " " << name << " (line " << line << ")\n";
@@ -167,6 +168,26 @@ void BoolLitNode::print(std::ostream& os, int indent) const {
     pad(os, indent); os << "BoolLit " << (value ? "true" : "false") << "\n";
 }
 
+// A character as it is written in a literal: \n, \t, \0, \\ and the quote escaped.
+static std::string shown(char c, char quote) {
+    if (c == '\n') return "\\n";
+    if (c == '\t') return "\\t";
+    if (c == '\r') return "\\r";
+    if (c == '\0') return "\\0";
+    if (c == '\\' || c == quote) return std::string("\\") + c;
+    return std::string(1, c);
+}
+
+void CharLitNode::print(std::ostream& os, int indent) const {
+    pad(os, indent); os << "CharLit '" << shown((char)value, '\'') << "'\n";
+}
+
+void StrLitNode::print(std::ostream& os, int indent) const {
+    pad(os, indent); os << "StrLit \"";
+    for (size_t i = 0; i < text.size(); i++) os << shown(text[i], '"');
+    os << "\"\n";
+}
+
 void IdentNode::print(std::ostream& os, int indent) const {
     pad(os, indent); os << "Ident " << name << "\n";
 }
@@ -182,6 +203,7 @@ static const char* dotColour(const std::string& label) {
         std::make_pair("Break", "#fce5cd"), std::make_pair("Continue", "#fce5cd"), std::make_pair("Return", "#fce5cd"),
         std::make_pair("BinaryOp", "#fff2cc"), std::make_pair("UnaryOp", "#fff2cc"),
         std::make_pair("IntLit", "#ffffff"), std::make_pair("FloatLit", "#ffffff"), std::make_pair("BoolLit", "#ffffff"),
+        std::make_pair("CharLit", "#ffffff"), std::make_pair("StrLit", "#ffffff"),
         std::make_pair("Ident", "#ffffff"), std::make_pair("ArrayIndex", "#ffffff"),
         std::make_pair("Call", "#ead1dc"), std::make_pair("Cout", "#ead1dc"), std::make_pair("Cin", "#ead1dc"),
         std::make_pair("Print", "#ead1dc"),

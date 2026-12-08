@@ -16,7 +16,8 @@
  * Bonus language extensions: for, do-while, switch/case/default, break,
  * continue, x++ / x-- / ++x / --x, compound assignment (+= -= *= /= %=),
  * one-dimensional arrays (int a[10]; a[i] = e; int b[] = {1, 2}) and
- * functions with parameters, calls and return. Increment, decrement and
+ * functions with parameters, calls and return, and char with char arrays
+ * (char c = 'A'; char s[] = "hi"; scanf("%s", s)). Increment, decrement and
  * compound assignment are statements (not expressions), as in the manual's
  * language every assignment is a statement.
  *
@@ -66,6 +67,8 @@ int parser_errors = 0;            /* number of syntax errors reported */
 %token SCANF                   /* C style (bonus): scanf("%d", &x) reads input */
 %token FOR DO SWITCH CASE DEFAULT BREAK CONTINUE        /* loops and switch (bonus) */
 %token INC DEC ADD_ASSIGN SUB_ASSIGN MUL_ASSIGN DIV_ASSIGN MOD_ASSIGN
+%token CHAR                    /* char and char arrays (bonus) */
+%token <integer> CHAR_LITERAL  /* 'A': the character's code */
 
 %type <type> type
 %type <expr> expression
@@ -109,6 +112,11 @@ statement
     | type IDENT '[' INT_LITERAL ']' '=' initializer ';'
                                              { $$ = ast_array_decl($1, $2, $4, $7, @2.first_line); }
     | type IDENT '[' ']' '=' initializer ';' { $$ = ast_array_decl($1, $2, 0, $6, @2.first_line); }
+    /* char name[10] = "Ada";  char name[] = "Ada";  (a string in a char array, bonus) */
+    | type IDENT '[' INT_LITERAL ']' '=' STRING_LITERAL ';'
+                                             { $$ = ast_string_decl($1, $2, $4, $7, @2.first_line); }
+    | type IDENT '[' ']' '=' STRING_LITERAL ';'
+                                             { $$ = ast_string_decl($1, $2, 0, $6, @2.first_line); }
     | simple_statement ';'                   { $$ = $1; }
     | PRINT expression ';'                   { $$ = ast_print($2, @1.first_line); }
     | IF '(' expression ')' statement %prec IF_WITHOUT_ELSE
@@ -183,6 +191,7 @@ for_update
 case_value
     : INT_LITERAL                            { $$ = $1; }
     | '-' INT_LITERAL                        { $$ = -$2; }
+    | CHAR_LITERAL                           { $$ = $1; }
     ;
 
 /* int a[3] = {1, 2, 3}; */
@@ -216,12 +225,19 @@ printf_args
     | printf_args ',' expression             { $$ = ast_expr_list_append($1, $3); }
     ;
 
-/* scanf reads into variables, each passed by address: &x */
+/* scanf reads into variables, each passed by address: &x. A char array
+ * for %s is passed by its name alone (the semantic analyzer checks which
+ * conversion needs which form). */
 scanf_args
     : /* empty */                            { $$ = ast_expr_list_new(); }
-    | scanf_args ',' '&' IDENT               { $$ = ast_expr_list_append($1, ast_name($4, @4.first_line)); }
+    | scanf_args ',' '&' IDENT               { Expr *e = ast_name($4, @4.first_line);
+                                               e->by_address = 1;
+                                               $$ = ast_expr_list_append($1, e); }
     | scanf_args ',' '&' IDENT '[' expression ']'
-                                             { $$ = ast_expr_list_append($1, ast_index($4, $6, @4.first_line)); }
+                                             { Expr *e = ast_index($4, $6, @4.first_line);
+                                               e->by_address = 1;
+                                               $$ = ast_expr_list_append($1, e); }
+    | scanf_args ',' IDENT                   { $$ = ast_expr_list_append($1, ast_name($3, @3.first_line)); }
     ;
 
 block
@@ -232,6 +248,7 @@ type
     : INT                                    { $$ = TYPE_INT; }
     | FLOAT                                  { $$ = TYPE_FLOAT; }
     | BOOL                                   { $$ = TYPE_BOOL; }
+    | CHAR                                   { $$ = TYPE_CHAR; }
     ;
 
 expression
@@ -239,6 +256,7 @@ expression
     | FLOAT_LITERAL                          { $$ = ast_float($1, @1.first_line); }
     | TRUE                                   { $$ = ast_bool(1, @1.first_line); }
     | FALSE                                  { $$ = ast_bool(0, @1.first_line); }
+    | CHAR_LITERAL                           { $$ = ast_char($1, @1.first_line); }
     | IDENT                                  { $$ = ast_name($1, @1.first_line); }
     | IDENT '[' expression ']'               { $$ = ast_index($1, $3, @1.first_line); }
     | IDENT '(' call_args ')'                { $$ = ast_call($1, $3, @1.first_line); }

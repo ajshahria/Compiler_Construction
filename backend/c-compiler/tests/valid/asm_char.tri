@@ -1,0 +1,12 @@
+// flags: --asm
+// --asm with a char: printed with %c and read with " %c".
+#include <stdio.h>
+
+int main() {
+    char c;
+    scanf(" %c", &c);
+    c = c + 1;
+    printf("%c\n", c);
+    print c;
+    return 0;
+}

@@ -1,0 +1,14 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+Semantic error [line 5]: 'string' is not declared: add #include <string>
+Semantic error [line 6]: string "Bob" is too long for char array 'name' (size 3, needs 4 with the ending '\0')
+Semantic error [line 7]: only a char array can be initialized with a string: 'n' is int
+Semantic error [line 9]: invalid assignment: cannot assign to the whole array 't'
+Semantic error [line 10]: char array 't' is used whole only in cin >> and cout <<: write t[i] for one character
+Semantic error [line 12]: type mismatch: cannot initialize char 'd' with a value of type float
+Semantic error [line 13]: 'string' is not declared: add #include <string>
+Semantic error [line 13]: arrays of strings are not supported in this language
+Semantic error [line 14]: cannot join two literals with '+': make one of them a string variable
+Compilation failed: 9 semantic error(s).

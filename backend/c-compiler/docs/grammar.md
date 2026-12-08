@@ -158,3 +158,23 @@ These productions extend the grammar above (`src/parser/parser.y`):
 `case` and `default` are statements in the grammar; the semantic analyzer accepts them
 only directly inside a `switch`. A `do-while` missing its final `;` is reported once and
 parsing goes on. The grammar has no conflicts (`bison` reports none).
+
+## char and strings (beyond the manual)
+
+```
+<type>           ::= ... | "char"
+<statement>      ::= ... | <type> IDENT "[" INT_LITERAL "]" "=" STRING_LITERAL ";"
+                   | <type> IDENT "[" "]" "=" STRING_LITERAL ";"
+<primary>        ::= ... | CHAR_LITERAL
+<case_value>     ::= ... | CHAR_LITERAL
+<scanf_args>     ::= ... | <scanf_args> "," IDENT          (a char array for %s, no '&')
+```
+
+| Token | Pattern |
+|---|---|
+| CHAR_LITERAL | `'(\\.\|[^'\\\n])*'` holding exactly one character or escape (`'A'`, `'\n'`, `'\0'`); otherwise "a char literal holds exactly one character" |
+
+- A char is a small integer: it is numeric, `c + 1` is an `int`, `%` takes ints and chars, and char and int assign to each other. A `switch` expression may be an `int` or a `char`.
+- `char s[N] = "text"` needs N ≥ length + 1; `char s[] = "text"` gets length + 1. Only a char array takes a string initializer.
+- `printf`: `%c` takes a char (or int), `%s` a char array; a width is allowed only with `%s`. `scanf`: `" %c"` reads into `&c`, `%s` / `%49s` into a char array written without `&`; every other conversion needs `&`.
+- Not supported: string functions (`strlen`, ...), arrays of strings, and strings in `--asm` (char works there).

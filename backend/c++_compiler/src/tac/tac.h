@@ -33,23 +33,29 @@ enum class Op {
     Return,        // return a       (a may be None) leave the function
     EndFunc,       // endfunc        end of the function (returns without a value)
     Param,         // param a        pass an argument
-    Call           // result = call f n   (result may be None; label = f, argc = n)
+    Call,          // result = call f n   (result may be None; label = f, argc = n)
+    // beyond the manual: char arrays (a string with ty TY_STRING: result = a + b joins text)
+    ReadStr,       // reads result   (cin >> s, s a char array: one word, ended by '\0')
+    OutArr         // outsa a        (cout << s, s a char array: up to its '\0')
 };
 
 struct Operand {
-    enum Kind { None, Var, Temp, IntC, FloatC, BoolC } kind;
-    std::string name;      // Var / Temp name
-    long iv;               // IntC value, or 0/1 for BoolC
+    enum Kind { None, Var, Temp, IntC, FloatC, BoolC, CharC, StrC } kind;
+    std::string name;      // Var / Temp name; StrC: the text
+    long iv;               // IntC value, 0/1 for BoolC, the code for CharC
     double fv;             // FloatC value
     Type ty;
     Operand() : kind(None), iv(0), fv(0), ty(TY_INT) {}
-    bool isConst() const { return kind == IntC || kind == FloatC || kind == BoolC; }
+    // A string constant is never folded or propagated, so it does not count here.
+    bool isConst() const { return kind == IntC || kind == FloatC || kind == BoolC || kind == CharC; }
     bool isName() const { return kind == Var || kind == Temp; }
     static Operand var(const std::string& n, Type t);
     static Operand temp(const std::string& n, Type t);
     static Operand intc(long v);
     static Operand floatc(double v);
     static Operand boolc(bool v);
+    static Operand charc(long v);
+    static Operand strc(const std::string& text);
 };
 
 struct Instr {

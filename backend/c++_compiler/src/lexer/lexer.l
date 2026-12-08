@@ -70,6 +70,9 @@ LETTER  [A-Za-z_]
 "int"       { TOK(KW_INT); }
 "float"     { TOK(KW_FLOAT); }
 "bool"      { TOK(KW_BOOL); }
+"char"      { TOK(KW_CHAR); }
+"string"    { TOK(KW_STRING); }
+"std::string" { TOK(KW_STRING); }
 "if"        { TOK(KW_IF); }
 "else"      { TOK(KW_ELSE); }
 "while"     { TOK(KW_WHILE); }
@@ -102,7 +105,12 @@ LETTER  [A-Za-z_]
     g_lastLexErrorLine = yylineno;
     reportError(PH_LEXICAL, yylineno, "unterminated string literal");
 }
-'([^'\\\n]|\\.)'      { yylval.sval = unescape(yytext + 1, yyleng - 2); TOK(STRING_LIT); }
+'([^'\\\n]|\\.)'      {
+    char* c = unescape(yytext + 1, yyleng - 2);
+    yylval.ival = (signed char)c[0];   /* the character's code */
+    free(c);
+    TOK(CHAR_LIT);
+}
 
 {DIGIT}+{LETTER}({LETTER}|{DIGIT})* {
     g_lastLexErrorLine = yylineno;
@@ -148,6 +156,13 @@ LETTER  [A-Za-z_]
     /* C++ operators this compiler leaves out to stay small (+= and the ternary ?:) */
     g_lastLexErrorLine = yylineno;
     reportError(PH_LEXICAL, yylineno, std::string("'") + yytext + "' is not supported in this language");
+}
+
+"."{LETTER}({LETTER}|{DIGIT})*  {
+    /* s.length(), s.size(), ...: member functions (string methods) are left out */
+    g_lastLexErrorLine = yylineno;
+    reportError(PH_LEXICAL, yylineno, std::string("member functions such as '") + yytext +
+                "()' are not supported in this language (no string methods)");
 }
 
 "//".*              { /* single-line comment: discarded */ }

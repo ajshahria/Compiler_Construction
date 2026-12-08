@@ -1,6 +1,7 @@
 // headers.h - handles '#include <header>' lines found by the lexer.
-// All C++ standard library headers are recognised. Only <iostream> has an effect in this
-// compiler (it makes 'cout' / 'endl' legal); the others are accepted and listed.
+// All C++ standard library headers are recognised. Only <iostream> and <string> have an
+// effect in this compiler (they make 'cout' / 'endl' and the type 'string' legal); the
+// others are accepted and listed.
 #ifndef HEADERS_H
 #define HEADERS_H
 

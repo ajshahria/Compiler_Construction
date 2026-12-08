@@ -73,6 +73,22 @@ static char* copyText(const char* text) {
     std::strcpy(copy, text);
     return copy;
 }
+
+/* A string or char literal may only use the escapes \n \t \r \0 \\ \" and \'.
+ * Returns the number of characters the text between the quotes stands for. */
+static int checkEscapes(const char* text, int length, const char* literal) {
+    int count = 0;
+    for (int i = 0; i < length; ++i, ++count) {
+        if (text[i] != '\\') continue;
+        ++i;
+        if (std::strchr("ntr0\\\"'", text[i]) == nullptr) {
+            char bad[3] = {'\\', text[i], '\0'};
+            std::string message = std::string("unsupported escape sequence in ") + literal + " literal";
+            lexicalError(message.c_str(), bad);
+        }
+    }
+    return count;
+}
 %}
 
 DIGIT   [0-9]
@@ -115,10 +131,11 @@ WS      [ \t]
 "static"                    { return STATIC; }
 "void"                      { return VOID; }
 "main"                      { return MAIN; }
-"String"                    { return STRING; }
+"String"                    { return STRING; }        /* also a type (bonus) */
 
  /* ----- types ----- */
 "int"                       { return INT; }
+"char"                      { return CHAR; }          /* bonus */
 "float"                     { return FLOAT; }
 "bool"                      { return BOOLEAN; }   /* manual spelling */
 "boolean"                   { return BOOLEAN; }   /* Java spelling   */
@@ -142,9 +159,15 @@ WS      [ \t]
 "Scanner"                   { return SCANNER; }
 "new"                       { return NEW; }
 "System.in"                 { return SYSTEM_IN; }
-{ID}"."("nextInt"|"nextFloat"|"nextDouble"|"nextBoolean")  {
+{ID}"."("nextInt"|"nextFloat"|"nextDouble"|"nextBoolean"|"next"|"nextLine")  {
                               yylval.str = copyText(yytext);   /* e.g. "sc.nextInt" */
                               return SCANNER_READ;
+                            }
+"."{WS}*"charAt"            { return CHARAT; }        /* sc.next().charAt(0) reads a char */
+{ID}".length"{WS}*"("{WS}*")" {
+                              lexicalError("String methods are not supported (s.length() and the like)", yytext);
+                              yylval.str = copyText("0");
+                              return INT_LITERAL;
                             }
 {ID}".length"               {
                               /* arrays (bonus): a.length is the number of elements */
@@ -155,8 +178,8 @@ WS      [ \t]
 {ID}"."{ID}                 {
                               /* any other method call: reported, then passed on as a
                                * read so the parser does not add a misleading error */
-                              lexicalError("unsupported method (only nextInt, nextFloat, nextDouble "
-                                           "and nextBoolean of a Scanner are supported)", yytext);
+                              lexicalError("unsupported method (only nextInt, nextFloat, nextDouble, "
+                                           "nextBoolean, next and nextLine of a Scanner are supported)", yytext);
                               yylval.str = copyText(yytext);
                               return SCANNER_READ;
                             }
@@ -174,6 +197,25 @@ WS      [ \t]
 "||"                        { return OR; }
 "++"                        { return INC; }
 "--"                        { return DEC; }
+
+ /* ----- string and char literals (bonus): the text keeps its quotes and
+  * escapes, which is how the TAC writes them ----- */
+\"(\\.|[^"\\\n])*\"         {
+                              checkEscapes(yytext + 1, yyleng - 2, "string");
+                              yylval.str = copyText(yytext);
+                              return STRING_LITERAL;
+                            }
+\"(\\.|[^"\\\n])*           { lexicalError("unterminated string literal", yytext); }
+\'(\\.|[^'\\\n])*\'         {
+                              if (checkEscapes(yytext + 1, yyleng - 2, "char") != 1) {
+                                  lexicalError("a char literal holds exactly one character", yytext);
+                                  yylval.str = copyText("' '");
+                              } else {
+                                  yylval.str = copyText(yytext);
+                              }
+                              return CHAR_LITERAL;
+                            }
+\'(\\.|[^'\\\n])*           { lexicalError("unterminated char literal", yytext); }
 
  /* ----- literals and identifiers ----- */
 {REALNUM}                   { yylval.str = copyText(yytext); return FLOAT_LITERAL; }

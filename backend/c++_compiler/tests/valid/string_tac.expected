@@ -1,0 +1,33 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+<string>            2     Containers    enables string  - text strings
+=== Three Address Code ===
+    c = 'x'
+    s[0] = 'o'
+    s[1] = 'k'
+    s[2] = '\0'
+    t = "a\tb"
+    t1 = t + c
+    t = t1
+    reads s
+    outsa s
+    out t
+    t2 = c + 1
+    out t2
+    outnl
+    goto L1
+L1:
+=== Optimized TAC ===
+    c = 'x'
+    s[0] = 'o'
+    s[1] = 'k'
+    s[2] = '\0'
+    t = "a\tb"
+    t = t + 'x'
+    reads s
+    outsa s
+    out t
+    out 121
+    outnl
