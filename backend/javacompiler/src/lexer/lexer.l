@@ -138,18 +138,13 @@ WS      [ \t]
 "print"                     { return PRINT; }      /* manual: print x;              */
 "System.out.println"        { return PRINTLN; }    /* Java:   System.out.println(x); */
 
- /* ----- this language has no input: Scanner is reported, not parsed ----- */
-"Scanner"[^;\n]*";"?        {
-                              /* the whole 'Scanner sc = new Scanner(System.in);' statement */
-                              lexicalError("unsupported (this language has no input)", "Scanner");
-                            }
+ /* ----- input: Scanner sc = new Scanner(System.in);  int n = sc.nextInt(); ----- */
+"Scanner"                   { return SCANNER; }
 "new"                       { return NEW; }
-{ID}"."("nextInt"|"nextFloat"|"nextDouble"|"nextBoolean")[ \t]*"("[ \t]*")"  {
-                              /* reported, then passed on as the value 0 so the parser
-                               * does not add a misleading error */
-                              lexicalError("unsupported (this language has no input)", yytext);
-                              yylval.str = copyText("0");
-                              return INT_LITERAL;
+"System.in"                 { return SYSTEM_IN; }
+{ID}"."("nextInt"|"nextFloat"|"nextDouble"|"nextBoolean")  {
+                              yylval.str = copyText(yytext);   /* e.g. "sc.nextInt" */
+                              return SCANNER_READ;
                             }
 {ID}".length"               {
                               /* arrays (bonus): a.length is the number of elements */
@@ -157,12 +152,13 @@ WS      [ \t]
                               yylval.str[yyleng - 7] = '\0';   /* keep only the array name */
                               return LENGTH;
                             }
-{ID}"."{ID}([ \t]*"("[^)\n]*")")?  {
-                              /* any other method call (with its arguments): reported, then passed on as the
-                               * value 0 so the parser does not add a misleading error */
-                              lexicalError("unsupported method call", yytext);
-                              yylval.str = copyText("0");
-                              return INT_LITERAL;
+{ID}"."{ID}                 {
+                              /* any other method call: reported, then passed on as a
+                               * read so the parser does not add a misleading error */
+                              lexicalError("unsupported method (only nextInt, nextFloat, nextDouble "
+                                           "and nextBoolean of a Scanner are supported)", yytext);
+                              yylval.str = copyText(yytext);
+                              return SCANNER_READ;
                             }
 
  /* ----- boolean literals ----- */

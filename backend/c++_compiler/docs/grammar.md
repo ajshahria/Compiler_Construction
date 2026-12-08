@@ -56,7 +56,7 @@ comments  → '//' … end of line   |   '/*' … '*/'     (discarded)
 
 ```
 stmt          → ... | do_stmt | for_stmt | return_stmt | main_def | switch_stmt
-              | cout_stmt | 'break' ';' | 'continue' ';'
+              | cout_stmt | cin_stmt | 'break' ';' | 'continue' ';'
 main_def      → 'int' 'main' '(' ')' block | 'int' 'main' '(' 'void' ')' block | 'void' 'main' '(' ')' block
 type          → 'int' | 'float' | 'bool'
 decl          → type declarator ';'           (one variable per declaration)
@@ -75,19 +75,18 @@ return_stmt   → 'return' ';' | 'return' expr ';'
 cout_stmt     → 'cout' '<<' cout_list ';'
 cout_list     → cout_item | cout_list '<<' cout_item
 cout_item     → expr | STRING_LIT | 'endl'
+cin_stmt      → 'cin' '>>' cin_list ';'
+cin_list      → ID | cin_list '>>' ID
 ```
 
 `x++` and `++x` are rewritten into `x = x + 1`; `for` becomes a `while` node that carries
-the update step, so `continue` runs the step. `cout`, `break`, `continue`, `return` and `switch` are
+the update step, so `continue` runs the step. `cout`, `cin`, `break`, `continue`, `return` and `switch` are
 translated to labels and jumps in the Three Address Code.
 
 To keep the compiler small, it leaves out the ternary `?:`, the compound assignments
 `+= -= *= /=`, the types `double`/`long`/`short`/`const` and several variables in one
 declaration. `+=`, `-=`, `*=`, `/=` and `?` are reported as a lexical error, for example
 `'+=' is not supported in this language`.
-
-The language has **no input**: `cin` (and `std::cin`) is reported as
-`'cin' is not supported: this language has no input`.
 
 ## Error recovery
 
@@ -112,6 +111,7 @@ declarator    ::= ... | IDENTIFIER "[" INT_LIT "]"
                 | IDENTIFIER "[" "]" "=" "{" arg_list "}"
 simple_assign ::= ... | IDENTIFIER "[" expr "]" "=" expr
                 | IDENTIFIER "[" expr "]" ("++" | "--")
+cin_list      ::= ... | IDENTIFIER "[" expr "]" | cin_list ">>" IDENTIFIER "[" expr "]"
 expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
 ```
 

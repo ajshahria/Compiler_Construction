@@ -322,6 +322,25 @@ public:
                 }
                 break;
             }
+            case NodeKind::Cin: {
+                CinNode* c = static_cast<CinNode*>(n);
+                for (size_t k = 0; k < c->vars.size(); k++) {
+                    if (c->vars[k]->kind == NodeKind::Index) {     // cin >> a[i]
+                        IndexNode* x = static_cast<IndexNode*>(c->vars[k]);
+                        Operand idx = expr(x->index);
+                        Instr i; i.op = Op::ReadElem; i.result = Operand::var(x->uname, x->type);
+                        i.a = idx; i.ty = x->type;
+                        emit(i);
+                        continue;
+                    }
+                    IdentNode* v = static_cast<IdentNode*>(c->vars[k]);
+                    Instr i; i.op = Op::Read;
+                    i.result = Operand::var(v->uname, v->type);
+                    i.ty = v->type;
+                    emit(i);
+                }
+                break;
+            }
             case NodeKind::Call:
                 call(static_cast<CallNode*>(n), n->type, false, *symbols);
                 break;
@@ -418,8 +437,10 @@ std::string instrStr(const Instr& i) {
         case Op::Out:        ss << "out " << operandStr(i.a); break;
         case Op::OutStr:     ss << "outs " << quoted(i.label); break;
         case Op::OutNl:      ss << "outnl"; break;
+        case Op::Read:       ss << "read " << operandStr(i.result); break;
         case Op::Load:       ss << operandStr(i.result) << " = " << operandStr(i.a) << "[" << operandStr(i.b) << "]"; break;
         case Op::Store:      ss << operandStr(i.result) << "[" << operandStr(i.a) << "] = " << operandStr(i.b); break;
+        case Op::ReadElem:   ss << "read " << operandStr(i.result) << "[" << operandStr(i.a) << "]"; break;
         case Op::Func:       ss << "func " << i.label << ":"; break;
         case Op::Formal:     ss << "formal " << operandStr(i.result); break;
         case Op::Return:     ss << "return"; if (i.a.kind != Operand::None) ss << " " << operandStr(i.a); break;

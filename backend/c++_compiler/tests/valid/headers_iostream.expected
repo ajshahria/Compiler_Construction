@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          3     I/O           enables cout / endl  - std::cout output stream
+<iostream>          3     I/O           enables cout / endl  - std::cout / std::cin streams
 <vector>            4     Containers    accepted (no effect)  - dynamic array
 <cmath>             5     Math          accepted (no effect)  - sqrt, pow, sin, ...
 <cstdlib>           6     C library     accepted (no effect)  - rand, malloc, exit, ...

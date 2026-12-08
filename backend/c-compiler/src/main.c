@@ -63,6 +63,7 @@ static const char *token_name(int token)
     case RETURN: return "KEYWORD_RETURN";
     case VOID:   return "KEYWORD_VOID";
     case PRINTF: return "KEYWORD_PRINTF";
+    case SCANF:  return "KEYWORD_SCANF";
     case INT_LITERAL:   return "INT_LITERAL";
     case FLOAT_LITERAL: return "FLOAT_LITERAL";
     case INT:   return "KEYWORD_INT";

@@ -1,3 +1,0 @@
-exit 1
-line 6: lexical error: unsupported function (this language has no input) 'scanf'
-Compilation failed: 1 lexical error(s), 0 syntax error(s).

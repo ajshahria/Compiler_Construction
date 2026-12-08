@@ -9,7 +9,7 @@ struct Known { const char* name; const char* category; const char* purpose; };
 
 // The standard headers (C++ up to C++23) grouped by purpose.
 const Known KNOWN[] = {
-    {"iostream", "I/O", "std::cout output stream"},
+    {"iostream", "I/O", "std::cout / std::cin streams"},
     {"fstream", "I/O", "file streams"},
     {"sstream", "I/O", "string streams"},
     {"iomanip", "I/O", "output manipulators"},
@@ -95,10 +95,10 @@ const Known KNOWN[] = {
     {"cfloat", "C library", "float limits"},
     {"climits", "C library", "integer limits"},
     {"cstddef", "C library", "size_t, nullptr_t"},
-    {"cstdio", "C library", "printf"},
+    {"cstdio", "C library", "printf, scanf"},
 
     // classic C headers and the common all-in-one GCC header
-    {"stdio.h", "C library", "printf"},
+    {"stdio.h", "C library", "printf, scanf"},
     {"stdlib.h", "C library", "rand, malloc, exit"},
     {"string.h", "C library", "strlen, strcpy"},
     {"math.h", "C library", "sqrt, pow, sin"},

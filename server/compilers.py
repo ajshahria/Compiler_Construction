@@ -28,6 +28,8 @@ class Compiler:
     allowed_options: list[str] = field(default_factory=list)
     # source file to show when the language is first picked
     default_example: str = ""
+    # the language can read input (cin, scanf, Scanner), so the Output tab offers an input box
+    reads_input: bool = False
 
 
 TOKENS = ("tokens", "Tokens", "--tokens")
@@ -49,6 +51,7 @@ COMPILERS: dict[str, Compiler] = {
         monaco="c",
         phases=[HEADERS, TOKENS, AST, SYMTAB, TAC, OPT, ASM, RUN],
         default_example="examples/valid/manual_sample.tri",
+        reads_input=True,   # scanf
     ),
     "cpp": Compiler(
         id="cpp",
@@ -71,6 +74,7 @@ COMPILERS: dict[str, Compiler] = {
         phases=[HEADERS, TOKENS, AST, SYMTAB, TAC, OPT, ASM, RUN],
         allowed_options=["--strict"],
         default_example="examples/Example.java",
+        reads_input=True,   # Scanner
     ),
 }
 

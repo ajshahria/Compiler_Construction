@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout output stream
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
 Semantic error [line 4]: 'break' statement not within a loop or switch
 Semantic error [line 5]: 'continue' statement not within a loop
 Semantic error [line 8]: duplicate case value 1 in switch

@@ -5,9 +5,11 @@ int main() {
     int num2;
     int sum;
 
-    num1 = 3;
+    std::cout << "Enter the first number: ";
+    std::cin >> num1; // Takes input from the user and stores it in num1
 
-    num2 = 4;
+    std::cout << "Enter the second number: ";
+    std::cin >> num2;
 
     // Calculates the sum
     sum = num1 + num2;

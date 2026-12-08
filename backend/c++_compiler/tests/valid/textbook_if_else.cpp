@@ -1,7 +1,8 @@
 #include <iostream>
 int main() {
     int number;
-    number = 7;
+    std::cout << "Enter an integer: ";
+    std::cin >> number;
     // Checks the condition
     if (number > 0) {
         std::cout << "You entered a positive number.\n";

@@ -1,7 +1,7 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout output stream
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
 === Three Address Code ===
     n = 20
     a = 0

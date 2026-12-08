@@ -1,7 +1,7 @@
 // semantic.cpp - rules the grammar cannot express:
 //   undeclared variable, redeclaration, scope violation, type mismatch,
 //   invalid assignment, invalid operands, non-bool conditions,
-//   break/continue outside loops, switch rules, cout without <iostream>.
+//   break/continue outside loops, switch rules, cout/cin without <iostream>.
 // int -> float widening is allowed; every other mixing is an error.
 //
 // Bonus (manual section 14):
@@ -412,6 +412,23 @@ static void checkStmt(Node* n) {
             checkIostream(c->line, "cout");
             for (size_t i = 0; i < c->items.size(); i++) {
                 if (c->items[i].kind == 0) checkExpr(c->items[i].expr);
+            }
+            break;
+        }
+        case NodeKind::Cin: {
+            CinNode* c = static_cast<CinNode*>(n);
+            checkIostream(c->line, "cin");
+            for (size_t i = 0; i < c->vars.size(); i++) {
+                if (c->vars[i]->kind == NodeKind::Index) {     // cin >> a[i]
+                    checkExpr(c->vars[i]);
+                    continue;
+                }
+                IdentNode* v = static_cast<IdentNode*>(c->vars[i]);
+                Symbol* s = resolve(v->name, v->line);
+                if (s && (s->isFunction || s->length > 0))
+                    err(v->line, "cin cannot read into " + std::string(s->isFunction ? "function '" : "array '") +
+                        v->name + "'" + (s->isFunction ? "" : ": read one element, " + v->name + "[i]"));
+                else if (s) { v->uname = s->uname; v->type = s->type; }
             }
             break;
         }

@@ -33,6 +33,8 @@ static std::string displayName(const Node* node) {
     if (k == "inc")      return "Increment";
     if (k == "dec")      return "Decrement";
     if (k == "print")    return "Print";
+    if (k == "scanner")  return "ScannerDecl";
+    if (k == "read")     return "ScannerRead";
     if (k == "if")       return node->children.size() > 2 ? "IfElse" : "If";
     if (k == "while")    return "While";
     if (k == "for")      return "For";
@@ -83,7 +85,7 @@ void printAst(Node* node, std::ostream& out, int depth) {
 static const char* dotColour(const std::string& label) {
     static const std::pair<const char*, const char*> kinds[] = {
         {"Program", "#d9d2e9"}, {"Method", "#d9d2e9"}, {"Params", "#d9d2e9"}, {"Param", "#d9d2e9"},
-        {"VarDecl", "#cfe2f3"}, {"ArrayDecl", "#cfe2f3"},
+        {"VarDecl", "#cfe2f3"}, {"ArrayDecl", "#cfe2f3"}, {"ScannerDecl", "#cfe2f3"},
         {"Assign", "#d9ead3"}, {"AssignElement", "#d9ead3"}, {"Increment", "#d9ead3"}, {"Decrement", "#d9ead3"},
         {"If", "#fce5cd"}, {"IfElse", "#fce5cd"}, {"While", "#fce5cd"}, {"For", "#fce5cd"},
         {"DoWhile", "#fce5cd"}, {"Switch", "#fce5cd"}, {"Case", "#fce5cd"}, {"Default", "#fce5cd"},

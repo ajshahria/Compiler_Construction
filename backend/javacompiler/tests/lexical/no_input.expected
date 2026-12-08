@@ -1,4 +1,0 @@
-exit 1
-line 6: lexical error: unsupported (this language has no input) 'Scanner'
-line 7: lexical error: unsupported (this language has no input) 'sc.nextInt()'
-Compilation failed: 2 lexical error(s), 0 syntax error(s).

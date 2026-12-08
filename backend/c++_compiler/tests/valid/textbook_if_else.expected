@@ -1,9 +1,10 @@
 === Headers ===
 Header              Line  Category      Role in this compiler
 ------------------------------------------------------------------------
-<iostream>          1     I/O           enables cout / endl  - std::cout output stream
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
 === Three Address Code ===
-    number = 7
+    outs "Enter an integer: "
+    read number
     t1 = number > 0
     ifFalse t1 goto L1
     outs "You entered a positive number.\n"
@@ -20,5 +21,18 @@ L2:
     goto L5
 L5:
 === Optimized TAC ===
-    number = 7
+    outs "Enter an integer: "
+    read number
+    t1 = number > 0
+    ifFalse t1 goto L1
     outs "You entered a positive number.\n"
+    goto L2
+L1:
+    t2 = number < 0
+    ifFalse t2 goto L3
+    outs "You entered a negative number.\n"
+    goto L4
+L3:
+    outs "You entered zero.\n"
+L4:
+L2:
