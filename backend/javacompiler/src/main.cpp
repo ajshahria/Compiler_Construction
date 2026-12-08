@@ -70,8 +70,9 @@ const char* tokenCategory(int token) {
     case IF: case ELSE: case WHILE: case FOR: case DO: case SWITCH: case CASE:
     case DEFAULT: case BREAK: case CONTINUE: case RETURN: case PRINT: case PRINTLN:
     case CLASS: case PUBLIC: case STATIC: case VOID: case MAIN: case STRING:
-    case NEW:
+    case SCANNER: case NEW: case SYSTEM_IN:
         return "KEYWORD";
+    case SCANNER_READ:  return "METHOD_CALL";
     case LENGTH:        return "ARRAY_LENGTH";
     case EQ: case NE: case LE: case GE: return "RELATIONAL_OP";
     case AND: case OR:                  return "LOGICAL_OP";

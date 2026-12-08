@@ -10,12 +10,12 @@
 #include <string>
 
 // Called by the lexer for every import line. 'name' is the imported name
-// (e.g. "java.util.Random" or "java.util.*"), 'isStatic' is true for
+// (e.g. "java.util.Scanner" or "java.util.*"), 'isStatic' is true for
 // 'import static ...'. Reports an error for a non-standard package.
 void addImport(const std::string& name, bool isStatic, int line);
 
 // True if the class java.<package>.<name> was imported, by name or with <package>.*
-// (e.g. isImported("java.util", "Random")).
+// (e.g. isImported("java.util", "Scanner")).
 bool isImported(const std::string& package, const std::string& name);
 
 // --headers: table of every import (name, line, package, what it is for).

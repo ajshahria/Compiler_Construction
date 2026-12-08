@@ -11,9 +11,9 @@
  * The TAC instruction forms are the ones the front end writes:
  *     x = y            x = - y         x = ! y         x = y op z
  *     L1:              goto L1         ifFalse x goto L1    if x goto L1
- *     print x
+ *     print x          read x   (next word of the input into x)
  * and the bonus forms for arrays and functions:
- *     x = a[i]         a[i] = x
+ *     x = a[i]         a[i] = x        read a[i]
  *     func f:          formal x        return x  /  return     endfunc
  *     param x          x = call f 2    call f 2
  * TAC text carries no types, so tac_build gets the declared type of every

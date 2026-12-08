@@ -6,9 +6,11 @@ int main() {
     int num2;
     int sum;
 
-    num1 = 3;
+    cout << "Enter first number: ";
+    cin >> num1; // Directly uses cin
 
-    num2 = 4;
+    cout << "Enter second number: ";
+    cin >> num2;
 
     sum = num1 + num2;
 

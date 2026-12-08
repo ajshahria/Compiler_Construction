@@ -136,6 +136,12 @@ void CoutNode::print(std::ostream& os, int indent) const {
     }
 }
 
+void CinNode::print(std::ostream& os, int indent) const {
+    pad(os, indent);
+    os << "Cin (line " << line << ")\n";
+    for (size_t i = 0; i < vars.size(); i++) vars[i]->print(os, indent + 1);
+}
+
 void BinaryNode::print(std::ostream& os, int indent) const {
     pad(os, indent);
     os << "BinaryOp '" << op << "'\n";
@@ -177,7 +183,7 @@ static const char* dotColour(const std::string& label) {
         std::make_pair("BinaryOp", "#fff2cc"), std::make_pair("UnaryOp", "#fff2cc"),
         std::make_pair("IntLit", "#ffffff"), std::make_pair("FloatLit", "#ffffff"), std::make_pair("BoolLit", "#ffffff"),
         std::make_pair("Ident", "#ffffff"), std::make_pair("ArrayIndex", "#ffffff"),
-        std::make_pair("Call", "#ead1dc"), std::make_pair("Cout", "#ead1dc"),
+        std::make_pair("Call", "#ead1dc"), std::make_pair("Cout", "#ead1dc"), std::make_pair("Cin", "#ead1dc"),
         std::make_pair("Print", "#ead1dc"),
     };
     std::string word = label.substr(0, label.find_first_of(" ("));

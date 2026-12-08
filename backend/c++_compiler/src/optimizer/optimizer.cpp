@@ -62,7 +62,7 @@ static bool fold(const Instr& in, Operand& out) {
 
 static bool definesResult(Op op) {
     return op == Op::Assign || op == Op::Not || op == Op::Neg || op == Op::IntToFloat ||
-           isBinaryOp(op) || op == Op::Load || op == Op::Formal;
+           op == Op::Read || isBinaryOp(op) || op == Op::Load || op == Op::Formal;
 }
 
 // The same, for a whole instruction: a call defines its result when it has one.
