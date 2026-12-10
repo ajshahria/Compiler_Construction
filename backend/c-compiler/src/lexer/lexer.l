@@ -146,6 +146,22 @@ static int preprocessor_line(const char *line)
     return used;
 }
 
+/* A type keyword: its token, with the size of one value in bytes (for sizeof). */
+#define TYPE(token, bytes)  do { yylval.integer = (bytes); return (token); } while (0)
+
+/* An integer literal: decimal, hex (0x1F) or octal (017), with an optional
+ * suffix (u, l, ll). One written with ll, or too big for an int, is a
+ * long long (LONG_LITERAL). */
+static int integer_literal(const char *text)
+{
+    char *end;
+    unsigned long long value = strtoull(text, &end, 0);
+    if (strspn(end, "uUlL") != strlen(end))
+        lexical_error("invalid digit in octal constant", text);
+    yylval.big = (long long)value;
+    return strstr(end, "ll") || strstr(end, "LL") || value > 2147483647ULL ? LONG_LITERAL : INT_LITERAL;
+}
+
 /* A string or char literal may only use the escapes \n \t \r \0 \\ \" and \'. */
 static void check_escapes(const char *text, const char *literal)
 {
@@ -166,6 +182,10 @@ static void check_escapes(const char *text, const char *literal)
 DIGIT   [0-9]
 LETTER  [A-Za-z_]
 ID      {LETTER}({LETTER}|{DIGIT})*
+W       [ \t\r\n]
+SIGN    ("unsigned"|"signed")
+END     [^A-Za-z0-9_]
+EXP     [eE][+-]?{DIGIT}+
 
 %x COMMENT
 
@@ -224,10 +244,20 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 "void"                  { return VOID; }
 "printf"                { return PRINTF; }
 "scanf"                 { return SCANF; }
-"int"                   { return INT; }
-"float"                 { return FLOAT; }
-"bool"                  { return BOOL; }
-"char"                  { return CHAR; }        /* char and char arrays (bonus) */
+"int"                   { TYPE(INT, 4); }
+"float"                 { TYPE(FLOAT, 4); }
+"double"                { TYPE(FLOAT, 8); }    /* a float, 8 bytes for sizeof */
+"bool"                  { TYPE(BOOL, 1); }
+"char"                  { TYPE(CHAR, 1); }     /* char and char arrays (bonus) */
+ /* short, long, unsigned and signed (with an optional int) are ints;
+  * long long is a 64-bit integer. The /{END} keeps "long longest" apart. */
+({SIGN}{W}+)?"long"{W}+"long"({W}+"int")?/{END}  { TYPE(LONG, 8); }
+({SIGN}{W}+)?"long"({W}+"int")?/{END}            { TYPE(INT, 4); }
+({SIGN}{W}+)?"short"({W}+"int")?/{END}           { TYPE(INT, 2); }
+{SIGN}({W}+"int")?/{END}                         { TYPE(INT, 4); }
+{SIGN}{W}+"char"/{END}                           { TYPE(CHAR, 1); }
+"const"                 { return CONST; }
+"sizeof"                { return SIZEOF; }
 "if"                    { return IF; }
 "else"                  { return ELSE; }
 "while"                 { return WHILE; }
@@ -256,10 +286,18 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 "*="                    { return MUL_ASSIGN; }
 "/="                    { return DIV_ASSIGN; }
 "%="                    { return MOD_ASSIGN; }
+"&="                    { return AND_ASSIGN; }  /* bitwise */
+"|="                    { return OR_ASSIGN; }
+"^="                    { return XOR_ASSIGN; }
+"<<="                   { return SHL_ASSIGN; }
+">>="                   { return SHR_ASSIGN; }
+"<<"                    { return SHL; }
+">>"                    { return SHR; }
 
  /* ----- literals and identifiers ----- */
-{DIGIT}+"."{DIGIT}+     { yylval.real = strtod(yytext, NULL); return FLOAT_LITERAL; }
-{DIGIT}+                { yylval.integer = strtol(yytext, NULL, 10); return INT_LITERAL; }
+({DIGIT}+"."{DIGIT}*|"."{DIGIT}+){EXP}?[fFlL]?  |
+{DIGIT}+{EXP}[fFlL]?    { yylval.real = strtod(yytext, NULL); return FLOAT_LITERAL; }   /* 2.5 1e3 2.5f */
+(0[xX][0-9a-fA-F]+|{DIGIT}+)[uUlL]{0,3}  { return integer_literal(yytext); }
 {DIGIT}+{ID}            {
                           /* Report it, then pass it on as an identifier so the
                            * parser does not add a second, misleading error. */
@@ -270,8 +308,8 @@ ID      {LETTER}({LETTER}|{DIGIT})*
 {ID}                    { yylval.text = copy_text(yytext); return IDENT; }
 
  /* ----- single-character operators and delimiters ----- */
-[-+*/%<>=!(){};,&\[\]:] { return yytext[0]; }   /* '&' only in scanf(..., &x);
-                                                     [ ] arrays, : case labels */
+[-+*/%<>=!(){};,&|^~?\[\]:] { return yytext[0]; }   /* '&' in scanf(..., &x) and a & b;
+                                                     [ ] arrays, : case labels and ?: */
 
  /* ----- anything else is an invalid token ----- */
 .                       { lexical_error("invalid character", yytext); }

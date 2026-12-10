@@ -292,7 +292,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles every `tests/<category>/*.tri` program and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --run`). Current result: **53 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles every `tests/<category>/*.tri` program and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --run`). Current result: **58 passed, 0 failed**.
 
 | Category | Test | Expected result |
 |---|---|---|
@@ -304,7 +304,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 | lexical | `invalid_character.tri` | `line 2: lexical error: invalid character '@'` |
 | lexical | `invalid_identifier.tri` | `line 1: lexical error: invalid identifier (cannot start with a digit) '2count'` |
 | lexical | `unterminated_comment.tri` | `line 2: lexical error: unterminated block comment` |
-| syntax | `missing_semicolon.tri` | `line 1: syntax error: unexpected PRINT on line 2 (missing ';' at the end of line 1?)` |
+| syntax | `missing_semicolon.tri` | `line 1: syntax error: unexpected PRINT, expecting ';' or ',' on line 2 (missing ';' at the end of line 1?)` |
 | syntax | `missing_parenthesis.tri` | `line 2: syntax error: unexpected '{'` |
 | syntax | `multiple_errors.tri` | two errors reported (recovery) |
 | semantic | `undeclared.tri` | undeclared variable |

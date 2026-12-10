@@ -595,7 +595,7 @@ Each compiler has a `tests/` folder with the four categories required by section
 ### 12.2 Results
 
 ```sh
-make -C backend/c-compiler test        # 53 passed, 0 failed
+make -C backend/c-compiler test        # 58 passed, 0 failed
 make -C backend/c++_compiler test      # Passed: 59  Failed: 0
 make -C backend/javacompiler test      # 51 passed, 0 failed
 ```
@@ -608,7 +608,7 @@ All 163 tests pass. The Docker build runs the three suites, so a deployment fail
 |---|---|
 | A non-trivial valid program compiling to TAC | `valid/manual_sample`: the TAC of chapter 10.3 |
 | An invalid token | `lexical/invalid_character`: `line 2: lexical error: invalid character '@'` |
-| A grammar violation | `syntax/missing_semicolon`: `syntax error: unexpected PRINT on line 2 (missing ';' at the end of line 1?)` |
+| A grammar violation | `syntax/missing_semicolon`: `syntax error: unexpected PRINT, expecting ';' or ',' on line 2 (missing ';' at the end of line 1?)` |
 | Undeclared variable | `semantic/undeclared` |
 | Redeclaration | `semantic/redeclaration` |
 | Scope violation | `semantic/scope_violation` |

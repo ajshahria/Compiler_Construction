@@ -14,14 +14,22 @@
 /* Data types of the language. TYPE_ERROR marks an expression whose type
  * could not be determined (so one mistake does not cause a flood of errors). */
 typedef enum { TYPE_ERROR, TYPE_INT, TYPE_FLOAT, TYPE_BOOL, TYPE_VOID,   /* void: functions only */
-               TYPE_CHAR } Type;                                       /* char (bonus) */
+               TYPE_CHAR,                                              /* char (bonus) */
+               TYPE_LONG } Type;                                       /* long long: 64 bits */
+
+/* A type as written in a declaration: its Type, the size of one value in
+ * bytes (for sizeof: double 8, float 4, short 2, long 4, long long 8) and
+ * whether it is const. double is a float, short / long / unsigned are ints. */
+typedef struct { Type type; int size; int is_const; } TypeSpec;
 
 /* Operators stored in BinaryOp / UnaryOp nodes. */
 typedef enum {
     OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_MOD,     /* arithmetic  */
     OP_LT, OP_GT, OP_LE, OP_GE, OP_EQ, OP_NE,   /* relational  */
     OP_AND, OP_OR, OP_NOT,                      /* logical     */
-    OP_NEG                                      /* unary minus */
+    OP_NEG,                                     /* unary minus */
+    OP_BAND, OP_BOR, OP_XOR, OP_SHL, OP_SHR,    /* bitwise     */
+    OP_BNOT                                     /* ~           */
 } Operator;
 
 /* ---------- expressions ---------- */
@@ -35,7 +43,11 @@ typedef enum {
     EX_UNARY,    /* UnaryOp      */
     EX_INDEX,    /* ArrayIndex   : a[i]      (bonus) */
     EX_CALL,     /* Call         : f(x, y)   (bonus) */
-    EX_CHAR      /* CharLiteral  : 'A'       (bonus) */
+    EX_CHAR,     /* CharLiteral  : 'A'       (bonus) */
+    EX_TERNARY,  /* Ternary      : c ? a : b             */
+    EX_CAST,     /* Cast         : (int) x               */
+    EX_INCDEC,   /* IncDec       : i++, ++i, a[i]-- inside an expression */
+    EX_SIZEOF    /* Sizeof       : sizeof x  (the semantic analyzer makes it an IntLiteral) */
 } ExprKind;
 
 typedef struct Expr Expr;
@@ -53,16 +65,27 @@ struct Expr {
     char *tac_name;            /* Identifier / ArrayIndex / Call: unique name chosen by the semantic analyzer */
     int by_address;            /* a scanf argument written with '&' */
     union {
-        long integer;          /* IntLiteral, and the code of a CharLiteral */
+        long long integer;     /* IntLiteral, and the code of a CharLiteral */
         double real;
         int boolean;
         char *name;
         struct { Operator op; Expr *left, *right; } binary;
         struct { Operator op; Expr *operand; } unary;
-        struct { char *name; Expr *index; } index;     /* a[i] */
+        /* a[i], or m[i][j] (index2; the semantic analyzer makes it one index) */
+        struct { char *name; Expr *index, *index2; } index;
         struct { char *name; ExprList *args; } call;   /* f(x, y) */
+        struct { Expr *cond, *then_value, *else_value; } ternary;
+        struct { TypeSpec to; Expr *operand; } cast;
+        struct { Expr *target; int increment, prefix; } incdec;   /* target: Identifier or ArrayIndex */
+        Expr *size_of;                                 /* the operand of sizeof */
     } as;
 };
+
+/* The rows of a 2D array's initializer: {{1, 2}, {3, 4}} */
+typedef struct {
+    ExprList **items;
+    size_t count, capacity;
+} RowList;
 
 /* ---------- statements ---------- */
 
@@ -84,6 +107,7 @@ typedef enum {
     ST_BREAK,    /* Break                                      (bonus) */
     ST_CONTINUE, /* Continue                                   (bonus) */
     ST_CALL,     /* CallStatement : f(x);                      (bonus) */
+    ST_GROUP,    /* several statements from one: int a, b;  x = y = 0;  i++, j-- */
     ST_ERROR     /* placeholder left by syntax-error recovery */
 } StmtKind;
 
@@ -95,12 +119,16 @@ typedef struct {
     size_t count, capacity;
 } StmtList;
 
-/* One parameter of a function: int n */
+/* One parameter of a function: int n, int a[], int m[][3], const int n */
 typedef struct {
     Type type;
-    char *name;
+    char *name;          /* NULL in a prototype that leaves it out: int f(int); */
     int line;
     char *tac_name;      /* filled in by the semantic analyzer */
+    int size, is_const;  /* as in TypeSpec */
+    int is_array;        /* int a[] (any size written is ignored, as in C) */
+    Expr *cols;          /* int m[][3]: the columns (a number or a constant's name), else NULL */
+    long col_count;      /* the columns, worked out by the semantic analyzer */
 } Param;
 
 typedef struct {
@@ -113,13 +141,19 @@ struct Stmt {
     int line;
     union {
         /* length > 0 for an array (int a[5];), whose initializer is init_list,
-         * or for a char array the string init_text (char s[] = "hi", escapes kept) */
+         * or for a char array the string init_text (char s[] = "hi", escapes kept).
+         * dims is 1 or 2 for an array (0 for a variable); dim / dim2 are the
+         * sizes as written (NULL for []); a size given by a constant's name
+         * (int a[N]) is worked out by the semantic analyzer, as is the
+         * length (rows * cols) of a 2D array, whose rows are in rows. */
         struct { Type type; char *name; Expr *init; char *tac_name;
-                 long length; ExprList *init_list; char *init_text; } decl;
+                 long length; ExprList *init_list; char *init_text;
+                 int size, is_const, dims; Expr *dim, *dim2; long cols; RowList *rows; } decl;
         /* x = e, a[i] = e, x += e (op is the operator of a compound assignment,
-         * or -1), x++ / x-- (incdec is "++" or "--", value is the literal 1) */
+         * or -1), x++ / x-- (incdec is "++" or "--", value is the literal 1);
+         * m[i][j] = e has index2 */
         struct { char *name; Expr *index; Expr *value; char *tac_name;
-                 int op; const char *incdec; } assign;
+                 int op; const char *incdec; Expr *index2; } assign;
         Expr *print;
         struct { Expr *cond; Stmt *then_branch, *else_branch; } if_stmt;
         struct { Expr *cond; Stmt *body; } while_stmt;          /* while and do-while */
@@ -130,7 +164,7 @@ struct Stmt {
         struct { Expr *value; StmtList *body; } switch_stmt;
         struct { long value; int is_default; int label; } case_label;  /* label: set by codegen */
         Expr *call;                                   /* ST_CALL: an EX_CALL expression */
-        struct { Type type; char *name; ParamList *params; StmtList *body; } function;
+        struct { Type type; char *name; ParamList *params; StmtList *body; int size; } function;   /* body NULL: a prototype; size: of the return type */
         Expr *ret;                                    /* NULL for `return;` */
         /* printf and scanf; format: text between the quotes, escapes kept.
          * For scanf every argument is an Identifier (the variable after '&'). */
@@ -139,7 +173,7 @@ struct Stmt {
 };
 
 /* Constructors used by the parser actions. */
-Expr *ast_int(long value, int line);
+Expr *ast_int(long long value, int line);
 Expr *ast_float(double value, int line);
 Expr *ast_bool(int value, int line);
 Expr *ast_name(char *name, int line);
@@ -148,6 +182,10 @@ Expr *ast_unary(Operator op, Expr *operand, int line);
 Expr *ast_index(char *name, Expr *index, int line);
 Expr *ast_call(char *name, ExprList *args, int line);
 Expr *ast_char(long code, int line);
+Expr *ast_ternary(Expr *cond, Expr *then_value, Expr *else_value, int line);
+Expr *ast_cast(TypeSpec to, Expr *operand, int line);
+Expr *ast_incdec_expr(Expr *target, int increment, int prefix, int line);
+Expr *ast_sizeof(Expr *operand, int line);
 
 Stmt *ast_decl(Type type, char *name, Expr *init, int line);
 Stmt *ast_assign(char *name, Expr *value, int line);
@@ -164,6 +202,7 @@ Stmt *ast_case(long value, int is_default, int line);
 Stmt *ast_break(int line);
 Stmt *ast_continue(int line);
 Stmt *ast_call_stmt(Expr *call, int line);
+Stmt *ast_group(StmtList *list, int line);
 Stmt *ast_print(Expr *value, int line);
 Stmt *ast_if(Expr *cond, Stmt *then_branch, Stmt *else_branch, int line);
 Stmt *ast_while(Expr *cond, Stmt *body, int line);
@@ -179,10 +218,15 @@ StmtList *ast_list_append(StmtList *list, Stmt *stmt);
 ExprList *ast_expr_list_new(void);
 ExprList *ast_expr_list_append(ExprList *list, Expr *expr);
 ParamList *ast_param_list_new(void);
-ParamList *ast_param_list_append(ParamList *list, Type type, char *name, int line);
+ParamList *ast_param_list_append(ParamList *list, Param param);
+RowList *ast_row_list_append(RowList *list, ExprList *row);
 
 /* Helpers. */
 const char *type_name(Type type);
+/* The type as declared: "double" for a float of 8 bytes, "short", "const int" ... */
+const char *declared_type_name(Type type, int size, int is_const);
+/* A 64-bit integer as decimal text (buf needs 24 bytes). */
+void long_text(long long value, char *buf);
 const char *operator_symbol(Operator op);
 
 /* The characters of a literal's text with escapes kept (\n \t \r \0 \\ \" \'):
@@ -199,7 +243,8 @@ int header_included(const char *name);
  * as written between the quotes) or a conversion such as %d or %.2f. */
 typedef struct {
     int is_conversion;
-    char conversion;        /* 'd', 'i', 'f', 'g', 'c' or 's' (or the bad character) */
+    char conversion;        /* 'd', 'i', 'u', 'f', 'g', 'c' or 's' (or the bad character) */
+    char modifier;          /* a length modifier: 'h', 'l' or 'L' for ll (%lld, %lf), or 0 */
     int precision;          /* digits after %. ; -1 when not given */
     int width;              /* the 49 of %49s; -1 when not given */
     const char *text;       /* literal text: start and length inside the format */

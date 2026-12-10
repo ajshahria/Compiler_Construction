@@ -1,0 +1,4 @@
+exit 1
+line 3: semantic error: redeclaration of 'a' (already declared at line 3 in this scope)
+line 4: semantic error: undeclared variable 'd'
+Compilation failed: 2 semantic error(s).

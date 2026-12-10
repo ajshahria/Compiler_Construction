@@ -26,7 +26,14 @@ typedef struct Symbol {
     int scope_id;          /* unique number of the declaring scope (0 = global) */
     int depth;             /* nesting depth of that scope (0 = global)          */
     int line;              /* line where it was declared                        */
-    long length;           /* arrays (bonus): number of elements; 0 for a variable */
+    long length;           /* arrays (bonus): number of elements; 0 for a variable,
+                              -1 for an array parameter (its length is the caller's) */
+    long cols;             /* 2D array: its number of columns (m[i][j] is element i * cols + j) */
+    int size;              /* bytes of one value (sizeof): double 8, int 4, char 1 ... */
+    int is_const;          /* const: cannot be changed after its declaration */
+    int has_value;         /* a const int whose value is known (it can size an array) */
+    long long value;
+    int defined;           /* a function with a body (not only a prototype) */
     int is_function;       /* functions (bonus): the name of a function          */
     ParamList *params;     /* functions: the parameters (types and names)        */
     const char *function;  /* the function (other than main) whose local this is,
