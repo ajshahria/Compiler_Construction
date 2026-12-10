@@ -1,7 +1,8 @@
 // flags: --run
 // input:
 // abs (stdlib.h), fabs and sqrt (math.h), printf flags and widths (%5d %-5d
-// %05d %+d %8.2f), %x %X %o %#x %e and %3c.
+// %05d %+d %8.2f), %x %X %o %#x and %3c
+// (%e is left out: Windows writes e+004, Linux e+04).
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -14,7 +15,7 @@ int main() {
     printf("%g\n", sqrt(16));
     printf("[%5d] [%-5d] [%05d] [%+d]\n", n, n, 42, 7);
     printf("%x %X %o %#x\n", n, n, 8, n);
-    printf("[%8.2f] [%-8.3f] [%e]\n", 3.14159, d, 12345.678);
+    printf("[%8.2f] [%-8.3f]\n", 3.14159, d);
     printf("[%3c]\n", 'z');
     for (int i = 1; i <= 3; i++)
         printf("%3d%6d\n", i, i * i * i);
