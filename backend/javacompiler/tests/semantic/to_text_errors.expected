@@ -1,0 +1,7 @@
+exit 1
+line 9: semantic error: invalid expression: Integer.toString needs an int, got float
+line 10: semantic error: invalid expression: Integer.toString needs an int, got boolean
+line 11: semantic error: invalid expression: Integer.toString needs an int, got String
+line 12: semantic error: invalid expression: void method 'nothing' does not return a value
+line 13: semantic error: type mismatch: cannot initialize int variable 'k' with a String value
+Compilation failed: 5 semantic error(s).

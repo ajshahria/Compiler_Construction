@@ -2,24 +2,31 @@
 #include "interpreter.h"
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <map>
 #include <set>
+#include <sstream>
 #include <vector>
 
 namespace {
 
+// A value. A reference parameter's slot holds 'ref' (the caller's variable) and an array
+// argument holds 'arr' (the caller's array) instead of a value.
 struct Val {
     Type ty;
-    long i;      // int, 0/1 for bool, the code of a char
+    long long i; // int, long long, 0/1 for bool, the code of a char
     double f;    // float
     std::string s;   // string
-    Val() : ty(TY_INT), i(0), f(0) {}
+    Val* ref;
+    std::vector<Val>* arr;
+    Val() : ty(TY_INT), i(0), f(0), ref(NULL), arr(NULL) {}
 };
 
-Val makeInt(long v) { Val x; x.ty = TY_INT; x.i = v; return x; }
+Val makeInt(long long v) { Val x; x.ty = TY_INT; x.i = (int)v; return x; }        // wraps at 32 bits like a C++ int
+Val makeLong(long long v) { Val x; x.ty = TY_LONG; x.i = v; return x; }
 Val makeFloat(double v) { Val x; x.ty = TY_FLOAT; x.f = v; return x; }
 Val makeBool(bool v) { Val x; x.ty = TY_BOOL; x.i = v ? 1 : 0; return x; }
-Val makeChar(long v) { Val x; x.ty = TY_CHAR; x.i = (signed char)v; return x; }   // wraps like a C++ char
+Val makeChar(long long v) { Val x; x.ty = TY_CHAR; x.i = (signed char)v; return x; }   // wraps like a C++ char
 Val makeString(const std::string& v) { Val x; x.ty = TY_STRING; x.s = v; return x; }
 
 double asFloat(const Val& v) { return v.ty == TY_FLOAT ? v.f : (double)v.i; }
@@ -32,8 +39,8 @@ Val convert(const Val& v, Type t) {
     if (t == TY_STRING) return makeString(v.ty == TY_CHAR ? asText(v) : v.s);   // a new string: ""
     if (t == TY_FLOAT) return makeFloat(asFloat(v));
     if (t == TY_BOOL) return makeBool(v.ty == TY_FLOAT ? v.f != 0 : v.i != 0);
-    long n = v.ty == TY_FLOAT ? (long)v.f : v.i;
-    return t == TY_CHAR ? makeChar(n) : makeInt(n);
+    long long n = v.ty == TY_FLOAT ? (long long)v.f : v.i;
+    return t == TY_CHAR ? makeChar(n) : t == TY_LONG ? makeLong(n) : makeInt(n);
 }
 
 std::string formatFloat(double d) {
@@ -45,6 +52,7 @@ std::string formatFloat(double d) {
 struct Frame {
     std::map<std::string, Val> vars;
     std::map<std::string, std::vector<Val> > arrays;
+    std::map<std::string, std::vector<Val>*> arrayParams;   // array parameters: the caller's arrays
     std::vector<Val> args;     // the call's arguments, taken by 'formal'
     size_t nextArg;
     size_t returnPc;
@@ -87,7 +95,7 @@ private:
     std::set<std::string> locals_;
     std::map<std::string, long> lengths_;
     std::map<std::string, size_t> labels_, funcs_;
-    std::vector<Frame> frames_;
+    std::deque<Frame> frames_;   // a deque keeps references into older frames valid while calls go on
     Frame globals_;
     std::vector<Val> pending_;   // 'param' values waiting for the next call
 
@@ -102,7 +110,7 @@ private:
 
     Val get(const Operand& o) {
         switch (o.kind) {
-            case Operand::IntC: return makeInt(o.iv);
+            case Operand::IntC: return o.ty == TY_LONG ? makeLong(o.iv) : makeInt(o.iv);
             case Operand::FloatC: return makeFloat(o.fv);
             case Operand::BoolC: return makeBool(o.iv != 0);
             case Operand::CharC: return makeChar(o.iv);
@@ -113,23 +121,34 @@ private:
         Frame& f = home(o);
         std::map<std::string, Val>::iterator it = f.vars.find(o.name);
         if (it == f.vars.end()) return convert(makeInt(0), o.ty);   // not yet assigned: 0
-        return it->second;
+        return it->second.ref ? *it->second.ref : it->second;
     }
 
-    void set(const Operand& o, const Val& v) { home(o).vars[o.name] = convert(v, o.ty); }
+    // Where a variable's value is kept (a reference parameter: the caller's variable).
+    Val& slot(const Operand& o) {
+        Frame& f = home(o);
+        std::map<std::string, Val>::iterator it = f.vars.find(o.name);
+        if (it == f.vars.end()) it = f.vars.insert(std::make_pair(o.name, convert(makeInt(0), o.ty))).first;
+        return it->second.ref ? *it->second.ref : it->second;
+    }
+
+    void set(const Operand& o, const Val& v) { slot(o) = convert(v, o.ty); }
 
     std::vector<Val>& cells(const Operand& array) {
-        std::vector<Val>& a = home(array).arrays[array.name];
+        Frame& f = home(array);
+        std::map<std::string, std::vector<Val>*>::iterator p = f.arrayParams.find(array.name);
+        if (p != f.arrayParams.end()) return *p->second;
+        std::vector<Val>& a = f.arrays[array.name];
         if (a.empty()) a.assign(lengths_[array.name], convert(makeInt(0), array.ty));
         return a;
     }
 
     Val& element(const Operand& array, const Val& index) {
         std::vector<Val>& a = cells(array);
-        if (index.i < 0 || index.i >= (long)a.size()) {
+        if (index.i < 0 || index.i >= (long long)a.size()) {
             char buf[128];
             snprintf(buf, sizeof buf, "array index %ld is out of range for '%s' (size %ld)",
-                     index.i, array.name.c_str(), (long)a.size());
+                     (long)index.i, array.name.c_str(), (long)a.size());
             fail(buf);
         }
         return a[index.i];
@@ -137,7 +156,7 @@ private:
 
     Val readWord(Type t) {
         const char* want = t == TY_FLOAT ? "a float" : t == TY_BOOL ? "a bool (true, false, 1 or 0)"
-                         : t == TY_CHAR ? "a char" : t == TY_STRING ? "a word" : "an int";
+                         : t == TY_CHAR ? "a char" : t == TY_STRING ? "a word" : t == TY_LONG ? "a long long" : "an int";
         if (t == TY_CHAR) {                 // cin >> c: the next non-space character
             char c;
             if (!(in_ >> c)) fail(std::string("no more input (the program wanted ") + want + ")");
@@ -155,8 +174,8 @@ private:
             double d = strtod(s, &end);
             if (end != s && *end == '\0') return makeFloat(d);
         } else {
-            long v = strtol(s, &end, 10);
-            if (end != s && *end == '\0') return makeInt(v);
+            long long v = strtoll(s, &end, 10);
+            if (end != s && *end == '\0') return t == TY_LONG ? makeLong(v) : makeInt(v);
         }
         fail("the input '" + w + "' is not " + want);
         return Val();
@@ -186,13 +205,21 @@ private:
                 default: break;
             }
         }
-        long x = a.i, y = b.i;
+        // integers: computed in 64 bits without overflow traps, then an int wraps at 32 bits
+        long long x = a.i, y = b.i;
+        unsigned long long ux = (unsigned long long)x, uy = (unsigned long long)y;
+        Val (*result)(long long) = ty == TY_LONG ? makeLong : makeInt;
         switch (op) {
-            case Op::Add: return makeInt(x + y);
-            case Op::Sub: return makeInt(x - y);
-            case Op::Mul: return makeInt(x * y);
-            case Op::Div: if (y == 0) fail("division by zero"); return makeInt(x / y);
-            case Op::Mod: if (y == 0) fail("modulo by zero"); return makeInt(x % y);
+            case Op::Add: return result((long long)(ux + uy));
+            case Op::Sub: return result((long long)(ux - uy));
+            case Op::Mul: return result((long long)(ux * uy));
+            case Op::Div: if (y == 0) fail("division by zero"); return result(y == -1 ? (long long)(0 - ux) : x / y);
+            case Op::Mod: if (y == 0) fail("modulo by zero"); return result(y == -1 ? 0 : x % y);
+            case Op::BitAnd: return result(x & y);
+            case Op::BitOr:  return result(x | y);
+            case Op::BitXor: return result(x ^ y);
+            case Op::Shl: return result(y < 0 || y > 63 ? 0 : (long long)(ux << y));
+            case Op::Shr: return result(y < 0 || y > 63 ? (x < 0 ? -1 : 0) : x >> y);
             case Op::Lt: return makeBool(x < y);
             case Op::Gt: return makeBool(x > y);
             case Op::Le: return makeBool(x <= y);
@@ -230,12 +257,27 @@ private:
             case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Mod:
             case Op::Lt: case Op::Gt: case Op::Le: case Op::Ge: case Op::Eq: case Op::Ne:
             case Op::And: case Op::Or:
+            case Op::BitAnd: case Op::BitOr: case Op::BitXor: case Op::Shl: case Op::Shr:
                 set(in.result, binary(in.op, in.ty, get(in.a), get(in.b)));
                 break;
             case Op::Not: set(in.result, makeBool(!get(in.a).i)); break;
             case Op::Neg: {
                 Val v = get(in.a);
-                set(in.result, v.ty == TY_FLOAT ? makeFloat(-v.f) : makeInt(-v.i));
+                set(in.result, v.ty == TY_FLOAT ? makeFloat(-v.f) : v.ty == TY_LONG ? makeLong(0 - v.i) : makeInt(-v.i));
+                break;
+            }
+            case Op::BitNot: {
+                Val v = get(in.a);
+                set(in.result, v.ty == TY_LONG ? makeLong(~v.i) : makeInt(~v.i));
+                break;
+            }
+            case Op::Cast: set(in.result, convert(get(in.a), in.ty)); break;
+            case Op::ToString: {               // like C++: a float gets six decimals ("%f")
+                Val v = get(in.a);
+                char buf[64];
+                if (v.ty == TY_FLOAT) snprintf(buf, sizeof buf, "%f", v.f);
+                else { std::ostringstream n; n << v.i; snprintf(buf, sizeof buf, "%s", n.str().c_str()); }
+                set(in.result, makeString(buf));
                 break;
             }
             case Op::IntToFloat: set(in.result, makeFloat(asFloat(get(in.a)))); break;
@@ -279,10 +321,24 @@ private:
                 Frame& f = frames_.back();
                 Val v = f.nextArg < f.args.size() ? f.args[f.nextArg] : Val();
                 f.nextArg++;
-                set(in.result, v);
+                if (v.arr) f.arrayParams[in.result.name] = v.arr;     // int a[]: the caller's array
+                else if (v.ref) f.vars[in.result.name] = v;           // int& x: the caller's variable
+                else set(in.result, v);
                 break;
             }
             case Op::Param: pending_.push_back(get(in.a)); break;
+            case Op::ParamRef: {
+                Val v;
+                v.ref = in.a.kind == Operand::None ? &slot(in.result) : &element(in.result, get(in.a));
+                pending_.push_back(v);
+                break;
+            }
+            case Op::ParamArr: {
+                Val v;
+                v.arr = &cells(in.result);
+                pending_.push_back(v);
+                break;
+            }
             case Op::Call: {
                 if (frames_.size() > 10000) fail("too many nested calls (endless recursion?)");
                 Frame f;

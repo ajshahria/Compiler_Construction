@@ -34,6 +34,7 @@ This is the context-free grammar implemented by `src/parser/parser.y`. Its core 
                  -- bonus --
                  | IDENT "++" ";" | IDENT "--" ";"
                  | "for" "(" <for-init> ";" <opt-expr> ";" <for-update> ")" <statement>
+                 | "for" "(" <type> IDENT ":" IDENT ")" <statement>     (enhanced for, over an array)
                  | "do" <statement> "while" "(" <expr> ")" ";"
                  | "switch" "(" <expr> ")" "{" <case-list> "}"
                  | "break" ";"
@@ -57,6 +58,12 @@ This is the context-free grammar implemented by `src/parser/parser.y`. Its core 
 <unary>        ::= "!" <unary> | "-" <unary> | <primary>
 <primary>      ::= INT_LITERAL | FLOAT_LITERAL | "true" | "false" | IDENT | "(" <expr> ")"
 ```
+
+The enhanced `for (int x : a) body` must name an array. Its length is known only after the
+symbol table is built, so the semantic analyzer rewrites the node into
+`for (int x.i = 0; x.i < length; x.i++) { int x = a[x.i]; body }` and checks that: `x` must
+accept the element type, and `break` / `continue` work as in any loop. A `.` cannot appear in a
+Java variable name, so the hidden index `x.i` never clashes with the program's names.
 
 The layered `<expr>` rules spell out precedence. `parser.y` writes the same language as one `expression` rule plus Bison precedence declarations, which accept exactly the same programs.
 
@@ -133,6 +140,7 @@ has no conflicts.
 <type>         ::= ... | "char" | "String"
 <primary>      ::= ... | CHAR_LITERAL | STRING_LITERAL
                  | SCANNER_READ "(" ")" "." "charAt" "(" INT_LITERAL ")"     (sc.next().charAt(0))
+                 | ("String.valueOf" | "Integer.toString") "(" <expr> ")"
 <case>         ::= ... | "case" CHAR_LITERAL ":" <stmt-list>
 ```
 
@@ -144,3 +152,4 @@ line. Both allow the escapes `\n \t \r \0 \\ \" \'`. `name.length()` is a lexica
 - A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal. A `switch` takes an `int` or a `char`.
 - `+` with a `String` operand gives a `String` (the other operand is converted to text).
 - `==` / `!=` on strings is an error (Java compares strings with `.equals()`, not supported). `String[]` arrays are not supported. `charAt` takes only index 0.
+- `String.valueOf(x)` takes any value and gives a `String`; `Integer.toString(n)` takes an `int` or a `char` (its code). Java defines `String.valueOf(x)` as the text `"" + x` shows, so the TAC is `t = "" + x` (after `t = c + 0` for a char given to `Integer.toString`).

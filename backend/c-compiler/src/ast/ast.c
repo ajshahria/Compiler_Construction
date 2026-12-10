@@ -30,7 +30,7 @@ static Expr *new_expr(ExprKind kind, int line)
     return e;
 }
 
-Expr *ast_int(long value, int line)
+Expr *ast_int(long long value, int line)
 {
     Expr *e = new_expr(EX_INT, line);
     e->as.integer = value;
@@ -98,6 +98,39 @@ Expr *ast_char(long code, int line)
     return e;
 }
 
+Expr *ast_ternary(Expr *cond, Expr *then_value, Expr *else_value, int line)
+{
+    Expr *e = new_expr(EX_TERNARY, line);
+    e->as.ternary.cond = cond;
+    e->as.ternary.then_value = then_value;
+    e->as.ternary.else_value = else_value;
+    return e;
+}
+
+Expr *ast_cast(TypeSpec to, Expr *operand, int line)
+{
+    Expr *e = new_expr(EX_CAST, line);
+    e->as.cast.to = to;
+    e->as.cast.operand = operand;
+    return e;
+}
+
+Expr *ast_incdec_expr(Expr *target, int increment, int prefix, int line)
+{
+    Expr *e = new_expr(EX_INCDEC, line);
+    e->as.incdec.target = target;
+    e->as.incdec.increment = increment;
+    e->as.incdec.prefix = prefix;
+    return e;
+}
+
+Expr *ast_sizeof(Expr *operand, int line)
+{
+    Expr *e = new_expr(EX_SIZEOF, line);
+    e->as.size_of = operand;
+    return e;
+}
+
 /* ---------- statement constructors ---------- */
 
 static Stmt *new_stmt(StmtKind kind, int line)
@@ -114,6 +147,7 @@ Stmt *ast_decl(Type type, char *name, Expr *init, int line)
     s->as.decl.type = type;
     s->as.decl.name = name;
     s->as.decl.init = init;
+    s->as.decl.size = 4;
     return s;
 }
 
@@ -132,6 +166,7 @@ Stmt *ast_array_decl(Type type, char *name, long length, ExprList *init_list, in
     /* int a[] = {1, 2, 3}: the length is the number of values */
     s->as.decl.length = length > 0 ? length : (init_list ? (long)init_list->count : 0);
     s->as.decl.init_list = init_list;
+    s->as.decl.dims = 1;
     if (s->as.decl.length <= 0)
         s->as.decl.length = -1;            /* reported by the semantic analyzer */
     return s;
@@ -142,6 +177,7 @@ Stmt *ast_string_decl(Type type, char *name, long length, char *text, int line)
     Stmt *s = ast_decl(type, name, NULL, line);
     s->as.decl.length = length > 0 ? length : (long)unescape_text(text, NULL) + 1;
     s->as.decl.init_text = text;
+    s->as.decl.dims = 1;
     return s;
 }
 
@@ -150,6 +186,7 @@ Stmt *ast_assign_to(Expr *target, int op, Expr *value, int line)
     char *name = target->kind == EX_INDEX ? target->as.index.name : target->as.name;
     Stmt *s = ast_assign(name, value, line);
     s->as.assign.index = target->kind == EX_INDEX ? target->as.index.index : NULL;
+    s->as.assign.index2 = target->kind == EX_INDEX ? target->as.index.index2 : NULL;
     s->as.assign.op = op;
     return s;
 }
@@ -206,6 +243,13 @@ Stmt *ast_call_stmt(Expr *call, int line)
     return s;
 }
 
+Stmt *ast_group(StmtList *list, int line)
+{
+    Stmt *s = new_stmt(ST_GROUP, line);
+    s->as.block = list;
+    return s;
+}
+
 Stmt *ast_print(Expr *value, int line)
 {
     Stmt *s = new_stmt(ST_PRINT, line);
@@ -249,6 +293,7 @@ Stmt *ast_function(Type type, char *name, ParamList *params, StmtList *body, int
     s->as.function.name = name;
     s->as.function.params = params ? params : ast_param_list_new();
     s->as.function.body = body;
+    s->as.function.size = 4;
     return s;
 }
 
@@ -301,7 +346,7 @@ ParamList *ast_param_list_new(void)
     return allocate(sizeof(ParamList));
 }
 
-ParamList *ast_param_list_append(ParamList *list, Type type, char *name, int line)
+ParamList *ast_param_list_append(ParamList *list, Param param)
 {
     if (list == NULL)
         list = ast_param_list_new();
@@ -313,17 +358,30 @@ ParamList *ast_param_list_append(ParamList *list, Type type, char *name, int lin
             exit(2);
         }
     }
-    Param *p = &list->items[list->count++];
-    p->type = type;
-    p->name = name;
-    p->line = line;
-    p->tac_name = NULL;
+    list->items[list->count++] = param;
     return list;
 }
 
-/* Supported conversions: %d %i (int, bool), %f %g (float), with an optional
+RowList *ast_row_list_append(RowList *list, ExprList *row)
+{
+    if (list == NULL)
+        list = allocate(sizeof(RowList));
+    if (list->count == list->capacity) {
+        list->capacity = list->capacity ? list->capacity * 2 : 4;
+        list->items = realloc(list->items, list->capacity * sizeof *list->items);
+        if (list->items == NULL) {
+            perror("out of memory");
+            exit(2);
+        }
+    }
+    list->items[list->count++] = row;
+    return list;
+}
+
+/* Supported conversions: %d %i %u (int, bool), %f %g (float), with an optional
  * precision such as %.2f, %c (char), %s (char array), with an optional width
- * such as %49s, and %% for a literal percent sign. */
+ * such as %49s, and %% for a literal percent sign. %d %i %u may have the
+ * length h, l or ll (%lld: a long long), and %f %g the length l (%lf). */
 int format_next(const char *format, size_t *pos, FormatPiece *piece)
 {
     size_t i = *pos;
@@ -333,6 +391,7 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
     piece->width = -1;
     piece->text = format + i;
     piece->length = 0;
+    piece->modifier = 0;
     if (format[i] == '\0')
         return 0;
 
@@ -360,12 +419,22 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
             value = value * 10 + (format[i] - '0');
         piece->precision = digits ? value : 0;
     }
+    piece->modifier = 0;
+    if (format[i] == 'l' && format[i + 1] == 'l') {
+        piece->modifier = 'L';
+        i += 2;
+    } else if (format[i] == 'l' || format[i] == 'h') {
+        piece->modifier = format[i++];
+    }
     piece->conversion = format[i];
     if (format[i] == '\0')
         return -1;
     *pos = i + 1;
-    if (strchr("difgcs", format[i]) == NULL)
+    if (strchr("diufgcs", format[i]) == NULL)
         return -1;
+    if (piece->modifier != 0 && strchr("diu", format[i]) == NULL
+        && !(piece->modifier == 'l' && strchr("fg", format[i]) != NULL))
+        return -1;                                 /* %lc, %hf ... */
     piece->is_conversion = 1;
     if (piece->width >= 0 && format[i] != 's')     /* only %Ns takes a width */
         return -1;
@@ -405,8 +474,29 @@ const char *type_name(Type type)
     case TYPE_BOOL:  return "bool";
     case TYPE_VOID:  return "void";
     case TYPE_CHAR:  return "char";
+    case TYPE_LONG:  return "long long";
     default:         return "error";
     }
+}
+
+const char *declared_type_name(Type type, int size, int is_const)
+{
+    static char text[32];
+    const char *name = type == TYPE_FLOAT && size == 8 ? "double"
+                     : type == TYPE_INT && size == 2 ? "short" : type_name(type);
+    snprintf(text, sizeof text, "%s%s", is_const ? "const " : "", name);
+    return text;
+}
+
+void long_text(long long value, char *buf)
+{
+    char digits[24];
+    int n = 0;
+    unsigned long long u = value < 0 ? 0ULL - (unsigned long long)value : (unsigned long long)value;
+    do { digits[n++] = (char)('0' + u % 10); u /= 10; } while (u != 0);
+    if (value < 0) *buf++ = '-';
+    while (n > 0) *buf++ = digits[--n];
+    *buf = '\0';
 }
 
 size_t unescape_text(const char *text, char *out)
@@ -457,6 +547,12 @@ const char *operator_symbol(Operator op)
     case OP_OR:  return "||";
     case OP_NOT: return "!";
     case OP_NEG: return "-";
+    case OP_BAND: return "&";
+    case OP_BOR:  return "|";
+    case OP_XOR:  return "^";
+    case OP_SHL:  return "<<";
+    case OP_SHR:  return ">>";
+    case OP_BNOT: return "~";
     }
     return "?";
 }
@@ -512,9 +608,12 @@ static void print_expr(Expr *e, int depth)
         return;
     }
     switch (e->kind) {
-    case EX_INT:
-        put("IntLiteral %ld\n", e->as.integer);
+    case EX_INT: {
+        char text[24];
+        long_text(e->as.integer, text);
+        put("IntLiteral %s\n", text);
         break;
+    }
     case EX_FLOAT:
         put("FloatLiteral %g%s\n", e->as.real, e->as.real == (long)e->as.real ? ".0" : "");
         break;
@@ -542,6 +641,27 @@ static void print_expr(Expr *e, int depth)
     case EX_INDEX:
         put("ArrayIndex %s\n", e->as.index.name);
         print_expr(e->as.index.index, depth + 1);
+        if (e->as.index.index2)
+            print_expr(e->as.index.index2, depth + 1);
+        break;
+    case EX_TERNARY:
+        put("Ternary ?:\n");
+        print_expr(e->as.ternary.cond, depth + 1);
+        print_expr(e->as.ternary.then_value, depth + 1);
+        print_expr(e->as.ternary.else_value, depth + 1);
+        break;
+    case EX_CAST:
+        put("Cast (%s)\n", declared_type_name(e->as.cast.to.type, e->as.cast.to.size, 0));
+        print_expr(e->as.cast.operand, depth + 1);
+        break;
+    case EX_INCDEC:
+        put("%s %s\n", e->as.incdec.increment ? "Increment" : "Decrement",
+            e->as.incdec.prefix ? "(prefix: the new value)" : "(postfix: the old value)");
+        print_expr(e->as.incdec.target, depth + 1);
+        break;
+    case EX_SIZEOF:
+        put("Sizeof\n");
+        print_expr(e->as.size_of, depth + 1);
         break;
     case EX_CALL:
         put("Call %s\n", e->as.call.name);
@@ -564,28 +684,50 @@ static void print_stmt(Stmt *s, int depth)
         return;
     indent(depth);
     switch (s->kind) {
-    case ST_DECL:
-        if (s->as.decl.length != 0) {
-            put("ArrayDecl %s %s[%ld] (line %d)\n", type_name(s->as.decl.type), s->as.decl.name,
-                s->as.decl.length, s->line);
+    case ST_DECL: {
+        const char *type = declared_type_name(s->as.decl.type, s->as.decl.size, s->as.decl.is_const);
+        if (s->as.decl.dims > 0) {
+            char size[64] = "";
+            for (int k = 0; k < s->as.decl.dims; k++) {     /* [5], [N], [] as written */
+                Expr *dim = k == 0 ? s->as.decl.dim : s->as.decl.dim2;
+                size_t used = strlen(size);
+                if (dim != NULL && dim->kind == EX_NAME)
+                    snprintf(size + used, sizeof size - used, "[%s]", dim->as.name);
+                else if (dim != NULL)
+                    snprintf(size + used, sizeof size - used, "[%ld]", (long)dim->as.integer);
+                else if (s->as.decl.dims == 1)
+                    snprintf(size + used, sizeof size - used, "[%ld]", s->as.decl.length);
+                else
+                    snprintf(size + used, sizeof size - used, "[]");
+            }
+            put("ArrayDecl %s %s%s (line %d)\n", type, s->as.decl.name, size, s->line);
             for (size_t i = 0; s->as.decl.init_list && i < s->as.decl.init_list->count; i++)
                 print_expr(s->as.decl.init_list->items[i], depth + 1);
+            for (size_t r = 0; s->as.decl.rows && r < s->as.decl.rows->count; r++) {
+                indent(depth + 1);
+                put("Row %d\n", (int)r);
+                for (size_t i = 0; i < s->as.decl.rows->items[r]->count; i++)
+                    print_expr(s->as.decl.rows->items[r]->items[i], depth + 2);
+            }
             if (s->as.decl.init_text) {
                 indent(depth + 1);
                 put("StringLiteral \"%s\"\n", s->as.decl.init_text);
             }
             break;
         }
-        put("VarDecl %s %s (line %d)\n", type_name(s->as.decl.type), s->as.decl.name, s->line);
+        put("VarDecl %s %s (line %d)\n", type, s->as.decl.name, s->line);
         if (s->as.decl.init)
             print_expr(s->as.decl.init, depth + 1);
         break;
+    }
     case ST_ASSIGN:
         if (s->as.assign.incdec) {
             put("%s %s%s (line %d)\n", s->as.assign.incdec[0] == '+' ? "Increment" : "Decrement",
                 s->as.assign.name, s->as.assign.index ? "[]" : "", s->line);
             if (s->as.assign.index)
                 print_expr(s->as.assign.index, depth + 1);
+            if (s->as.assign.index2)
+                print_expr(s->as.assign.index2, depth + 1);
             break;
         }
         if (s->as.assign.op >= 0)
@@ -596,6 +738,8 @@ static void print_stmt(Stmt *s, int depth)
         if (s->as.assign.index) {
             print_part("Index", depth + 1);
             print_expr(s->as.assign.index, depth + 2);
+            if (s->as.assign.index2)
+                print_expr(s->as.assign.index2, depth + 2);
             print_part("Value", depth + 1);
             print_expr(s->as.assign.value, depth + 2);
         } else {
@@ -675,11 +819,27 @@ static void print_stmt(Stmt *s, int depth)
         put("Block (line %d)\n", s->line);
         print_list(s->as.block, depth + 1);
         break;
+    case ST_GROUP:            /* int a, b;  x = y = 0: its statements, one after the other */
+        put("Group (line %d)\n", s->line);
+        print_list(s->as.block, depth + 1);
+        break;
     case ST_FUNCTION: {
         ParamList *params = s->as.function.params;
-        put("Function %s %s(", type_name(s->as.function.type), s->as.function.name);
-        for (size_t i = 0; i < params->count; i++)
-            put("%s%s %s", i ? ", " : "", type_name(params->items[i].type), params->items[i].name);
+        put("%s %s %s(", s->as.function.body ? "Function" : "Prototype",
+            s->as.function.type == TYPE_VOID ? "void" : declared_type_name(s->as.function.type, s->as.function.size, 0),
+            s->as.function.name);
+        for (size_t i = 0; i < params->count; i++) {
+            Param *p = &params->items[i];
+            put("%s%s", i ? ", " : "", declared_type_name(p->type, p->size, p->is_const));
+            if (p->name)
+                put(" %s", p->name);
+            if (p->is_array && p->cols && p->cols->kind == EX_NAME)
+                put("[][%s]", p->cols->as.name);
+            else if (p->is_array && p->cols)
+                put("[][%ld]", (long)p->cols->as.integer);
+            else if (p->is_array)
+                put("[]");
+        }
         put(") (line %d)\n", s->line);
         print_list(s->as.function.body, depth + 1);
         break;
@@ -722,7 +882,8 @@ void ast_print_program(StmtList *program, FILE *out)
 static const char *dot_colour(const char *label)
 {
     static const char *const KINDS[][2] = {
-        { "Program", "#d9d2e9" }, { "Function", "#d9d2e9" },
+        { "Program", "#d9d2e9" }, { "Function", "#d9d2e9" }, { "Prototype", "#d9d2e9" },
+        { "Group", "#cfe2f3" }, { "Ternary", "#fff2cc" }, { "Cast", "#fff2cc" }, { "Sizeof", "#fff2cc" },
         { "VarDecl", "#cfe2f3" }, { "ArrayDecl", "#cfe2f3" },
         { "Assign", "#d9ead3" }, { "CompoundAssign", "#d9ead3" },
         { "Increment", "#d9ead3" }, { "Decrement", "#d9ead3" },

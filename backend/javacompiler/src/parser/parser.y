@@ -122,6 +122,7 @@ static Node* declaration(const char* type, char* name, Node* init, int line) {
 %token <str> LENGTH                /* a.length (the text is the array name) */
 %token CHAR CHARAT                 /* char, sc.next().charAt(0) (bonus) */
 %token <str> STRING_LITERAL CHAR_LITERAL   /* "text" and 'c', quotes kept (bonus) */
+%token <str> TO_TEXT               /* String.valueOf / Integer.toString (the text is the name) */
 
 %type <type> type result_type
 %type <node> block statements statement expression
@@ -273,6 +274,11 @@ statement
     | WHILE '(' expression ')' statement     { $$ = makeNode("while", "", @1.first_line, $3, $5); }
     | FOR '(' for_init ';' optional_expression ';' for_update ')' statement
                                              { $$ = withSlots("for", @1.first_line, $3, $5, $7, $9); }
+    /* enhanced for over an array: for (int x : arr) body */
+    | FOR '(' type IDENT ':' IDENT ')' statement
+        { $$ = makeNode("for_each", $3, @1.first_line, makeNode("id", $4, @4.first_line),
+                        makeNode("id", $6, @6.first_line), $8);
+          std::free($4); std::free($6); }
     | DO statement WHILE '(' expression ')' ';'
                                              { $$ = makeNode("do_while", "", @1.first_line, $2, $5); }
     | SWITCH '(' expression ')' '{' switch_cases '}'
@@ -326,6 +332,7 @@ expression
     /* sc.next().charAt(0): the first character of the next word (the child is the index) */
     | SCANNER_READ '(' ')' CHARAT '(' INT_LITERAL ')'
         { $$ = makeNode("read", $1, @1.first_line, makeNode("literal", $6, @6.first_line)); std::free($1); std::free($6); }
+    | TO_TEXT '(' expression ')'             { $$ = makeNode("to_text", $1, @1.first_line, $3); std::free($1); }
     | IDENT '[' expression ']'               { $$ = makeNode("index", $1, @1.first_line, $3); std::free($1); }
     | LENGTH                                 { $$ = makeNode("length", $1, @1.first_line); std::free($1); }
     | IDENT '(' arguments ')'

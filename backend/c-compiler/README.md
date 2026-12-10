@@ -41,9 +41,11 @@ if (flag == true) { print y; } else { print x; }
 | Main function | `int main() { ... }`, `int main(void)` | Only declarations and other functions may stand outside `main`. |
 | Functions | `int add(int a, int b) { return a + b; }`, `void show(float v) { ... }` | Defined at the top level; recursion works. Each argument must fit its parameter, a `void` function is not a value, and `main` cannot be called. They also work in the manual's form without `main`. |
 | Return | `return 0;`, `return a + b;` | Only inside a function, with a value of the function's type (none for `void`). |
-| Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `scanf("%d", &a[i]);` | One dimension, a positive size, an `int` index. An array is only used with an index; `--run` reports an index out of bounds. |
+| Arrays | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `scanf("%d", &a[i]);`, `int m[2][3] = {{1, 2}, {4}};`, `m[i][j]`, `int v[N];` | One or two dimensions, a positive size (a number or a `const int`), an `int` index. An array is only used with an index; `--run` reports an index out of bounds. |
 | Loops and switch | `for (int i = 0; i < n; i++)`, `do { ... } while (c);`, `switch (x) { case 1: ... break; default: ... }`, `break`, `continue` | `for (;;)` loops until `break`. Case labels are `int` or char constants (`case 'y':`) and fall through as in C. |
-| Increment and compound assignment | `x++`, `--x`, `a[i]++`, `x += 2`, `-=`, `*=`, `/=`, `%=` | Statements, typed like `x = x + 2`. |
+| Increment and compound assignment | `x++`, `--x`, `a[i]++`, `x += 2`, `-=`, `*=`, `/=`, `%=`, `&=`, `|=`, `^=`, `<<=`, `>>=` | Typed like `x = x + 2`. `++` and `--` also work inside expressions (`a[i++] = 0`, `k = ++i`). |
+| Everyday C | `int a = 1, b;`, `x = y = 0;`, `double d = 1e3;`, `long long n = 5LL;`, `short`, `unsigned`, `const int N = 5;`, `int h = 0x1F;`, `c ? a : b`, `(int) f`, `sizeof(a) / sizeof(a[0])`, `& | ^ ~ << >>`, `for (i = 0, j = n; i < j; i++, j--)`, `if (n)`, `while (n--)`, `!n`, `a && b` on numbers | `double` is a `float` with 8 bytes (`--run` computes in double precision; `--asm` in 32-bit float). `long long` is 64-bit (`%lld`), not supported by `--asm`. `short`, `long` and `unsigned` are `int`. Numbers work as conditions only in a C program (one with `main`); the manual's form still needs `bool`. A `const` variable cannot be changed. |
+| Prototypes and array parameters | `int sum(int a[], int n);`, `void fill(int m[][3], int rows)`, `sum(a, 5)` | A prototype's types must match the definition; calling a function that is never defined is an error. An array argument is passed whole (changes are seen by the caller); `sizeof` on an array parameter is an error. |
 | Output | `printf("x = %d, y = %.2f\n", x, y);` | `%d %i` (int, bool), `%f %.Nf %g` (float), `%%`, and the escapes `\n \t \r \0 \\ \" \'`. Each conversion is type-checked against its argument. |
 | Input | `scanf("%d %f", &a, &b);` | `%d %i` read into an `int` or `bool`, `%f %g` into a `float`. Only conversions and spaces may appear in the format. |
 | `char` and strings (beyond the manual) | `char c = 'A';`, `scanf(" %c", &c);`, `printf("%c", c);`, `char name[50];`, `char s[] = "hi";`, `scanf("%49s", name);`, `printf("Hello, %s!\n", name);`, `name[0]` | A char is a small integer: `c + 1` is an `int`, and char and int assign to each other. A string initializer must fit its array with its `'\0'`. `%s` takes a char array without `&` (a width such as `%49s` is allowed); `--run` reports input that does not fit. String functions (`strlen`, ...) are not supported, and `--asm` supports `char` but not strings. |
@@ -171,7 +173,7 @@ Errors are printed as `line N: <kind> error: <description>`. Error recovery repo
 line 4: lexical error: invalid identifier (cannot start with a digit) '2count'
 line 5: lexical error: invalid character '$'
 
-line 5: syntax error: unexpected PRINT on line 6 (missing ';' at the end of line 5?)
+line 5: syntax error: unexpected PRINT, expecting ';' or ',' on line 6 (missing ';' at the end of line 5?)
 line 7: syntax error: unexpected ';'
 
 line 3: semantic error: redeclaration of 'x' (already declared at line 2 in this scope)
@@ -232,7 +234,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 53 tests
+make test                          # build, then run all 58 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -240,9 +242,9 @@ Each `tests/<category>/<name>.tri` is paired with `<name>.expected`. Its first l
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 29 | arithmetic, asm_char, asm_function, asm_printf, asm_small, asm_string_error, c_printf, char_string_tac, control, dot_ast, headers, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_char, run_c_crlf_includes, run_c_hello, run_c_printf, run_c_string_input, run_c_string_too_long, run_division_by_zero, run_loops_switch, run_manual_sample, run_scanf, run_scanf_bad_input, run_types_and_scopes, scanf_tac |
+| `valid/` | 32 | arithmetic, asm_c_everyday, asm_char, asm_function, asm_printf, asm_small, asm_string_error, c_printf, char_string_tac, control, dot_ast, headers, manual_sample, manual_tac_example, multi_declarations, nested_scopes, opt_constant_folding, run_arrays_functions, run_c_char, run_c_crlf_includes, run_c_everyday, run_c_hello, run_c_printf, run_c_string_input, run_c_string_too_long, run_division_by_zero, run_loops_switch, run_manual_sample, run_scanf, run_scanf_bad_input, run_types_and_scopes, scanf_tac |
 | `lexical/` | 5 | c_bad_header, c_unterminated_string, invalid_character, invalid_identifier, unterminated_comment |
 | `syntax/` | 4 | bad_for_loop, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 15 | array_function_errors, c_char_string_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
+| `semantic/` | 17 | array_function_errors, c_char_string_errors, c_everyday_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multi_declaration_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
 
-Current result: **53 passed, 0 failed**.
+Current result: **58 passed, 0 failed**.

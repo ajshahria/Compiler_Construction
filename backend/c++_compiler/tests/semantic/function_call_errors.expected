@@ -1,0 +1,16 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          3     I/O           enables cout / endl  - std::cout / std::cin streams
+Semantic error [line 12]: parameter y of 'bad' needs a default value: it comes after a parameter that has one
+Semantic error [line 17]: argument 1 of 'swapValues' must be a variable: it is passed by reference (int&)
+Semantic error [line 17]: argument 2 of 'swapValues' must be a variable: it is passed by reference (int&)
+Semantic error [line 20]: argument 1 of 'swapValues' is const and cannot be passed by reference (int&)
+Semantic error [line 22]: argument 2 of 'swapValues' must be int (it is passed by reference), found float
+Semantic error [line 23]: no matching function for call to 'twice(bool)'
+Semantic error [line 24]: call of overloaded 'grow(int)' is ambiguous
+Semantic error [line 25]: function 'show' takes 1 to 2 argument(s) but 0 were given
+Semantic error [line 26]: function 'show' takes 1 to 2 argument(s) but 3 were given
+Semantic error [line 27]: undefined reference to 'missing': it is declared but never defined
+Semantic error [line 28]: argument 1 of 'take' must be an array int[], found int
+Compilation failed: 11 semantic error(s).

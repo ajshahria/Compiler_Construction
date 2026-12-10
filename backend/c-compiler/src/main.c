@@ -65,6 +65,12 @@ static const char *token_name(int token)
     case PRINTF: return "KEYWORD_PRINTF";
     case SCANF:  return "KEYWORD_SCANF";
     case INT_LITERAL:   return "INT_LITERAL";
+    case LONG_LITERAL:  return "LONG_LITERAL";
+    case LONG:   return "KEYWORD_LONG_LONG";
+    case CONST:  return "KEYWORD_CONST";
+    case SIZEOF: return "KEYWORD_SIZEOF";
+    case SHL: case SHR:
+        return "SHIFT_OP";
     case FLOAT_LITERAL: return "FLOAT_LITERAL";
     case INT:   return "KEYWORD_INT";
     case FLOAT: return "KEYWORD_FLOAT";
@@ -84,6 +90,7 @@ static const char *token_name(int token)
     case INC: case DEC:
         return "INCDEC_OP";
     case ADD_ASSIGN: case SUB_ASSIGN: case MUL_ASSIGN: case DIV_ASSIGN: case MOD_ASSIGN:
+    case AND_ASSIGN: case OR_ASSIGN: case XOR_ASSIGN: case SHL_ASSIGN: case SHR_ASSIGN:
         return "COMPOUND_ASSIGN";
     case PRINT: return "KEYWORD_PRINT";
     case TRUE:  return "BOOL_LITERAL";
@@ -98,7 +105,9 @@ static const char *token_name(int token)
     case '<': case '>':                               return "RELATIONAL_OP";
     case '!':                                         return "LOGICAL_OP";
     case '=':                                         return "ASSIGN";
-    case '&':                                         return "ADDRESS_OP";
+    case '&':                                         return "AMPERSAND";
+    case '|': case '^': case '~':                     return "BITWISE_OP";
+    case '?':                                         return "TERNARY_OP";
     case '(': case ')': case '{': case '}': case ';': case ',':
     case '[': case ']': case ':':                     return "DELIMITER";
     }
@@ -138,7 +147,7 @@ static int back_end(const char *tac, SymbolTable *table, Mode mode, FILE *out)
     for (Symbol *s = table->first_declared; s != NULL; s = s->next_declared, k++) {
         vars[k].name = s->tac_name;
         vars[k].type = s->type == TYPE_FLOAT ? TAC_FLOAT : s->type == TYPE_BOOL ? TAC_BOOL
-                     : s->type == TYPE_CHAR ? TAC_CHAR : TAC_INT;
+                     : s->type == TYPE_CHAR ? TAC_CHAR : s->type == TYPE_LONG ? TAC_LONG : TAC_INT;
         vars[k].length = (int)s->length;
         vars[k].is_function = s->is_function;
         vars[k].function = s->function;

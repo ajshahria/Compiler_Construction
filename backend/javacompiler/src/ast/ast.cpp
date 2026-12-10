@@ -38,6 +38,7 @@ static std::string displayName(const Node* node) {
     if (k == "if")       return node->children.size() > 2 ? "IfElse" : "If";
     if (k == "while")    return "While";
     if (k == "for")      return "For";
+    if (k == "for_each") return "ForEach";
     if (k == "do_while") return "DoWhile";
     if (k == "switch")   return "Switch";
     if (k == "cases")    return "Cases";
@@ -59,6 +60,7 @@ static std::string displayName(const Node* node) {
     if (k == "return")       return "Return";
     if (k == "binary")   return "BinaryOp";
     if (k == "unary")    return "UnaryOp";
+    if (k == "to_text")  return "ToText";
     if (k == "literal")  return "Literal";
     if (k == "id")       return "Identifier";
     return k;
@@ -87,10 +89,10 @@ static const char* dotColour(const std::string& label) {
         {"Program", "#d9d2e9"}, {"Method", "#d9d2e9"}, {"Params", "#d9d2e9"}, {"Param", "#d9d2e9"},
         {"VarDecl", "#cfe2f3"}, {"ArrayDecl", "#cfe2f3"}, {"ScannerDecl", "#cfe2f3"},
         {"Assign", "#d9ead3"}, {"AssignElement", "#d9ead3"}, {"Increment", "#d9ead3"}, {"Decrement", "#d9ead3"},
-        {"If", "#fce5cd"}, {"IfElse", "#fce5cd"}, {"While", "#fce5cd"}, {"For", "#fce5cd"},
+        {"If", "#fce5cd"}, {"IfElse", "#fce5cd"}, {"While", "#fce5cd"}, {"For", "#fce5cd"}, {"ForEach", "#fce5cd"},
         {"DoWhile", "#fce5cd"}, {"Switch", "#fce5cd"}, {"Case", "#fce5cd"}, {"Default", "#fce5cd"},
         {"Break", "#fce5cd"}, {"Continue", "#fce5cd"}, {"Return", "#fce5cd"},
-        {"BinaryOp", "#fff2cc"}, {"UnaryOp", "#fff2cc"},
+        {"BinaryOp", "#fff2cc"}, {"UnaryOp", "#fff2cc"}, {"ToText", "#fff2cc"},
         {"Literal", "#ffffff"}, {"Identifier", "#ffffff"}, {"ArrayIndex", "#ffffff"}, {"ArrayLength", "#ffffff"},
         {"Call", "#ead1dc"}, {"CallStatement", "#ead1dc"},
     };

@@ -154,6 +154,20 @@ private:
             return temp;
         }
 
+        // String.valueOf(x) is "" + x in Java, so it becomes t = "" + x.
+        // Integer.toString(c) on a char first takes its code: t = c + 0.
+        if (node->kind == "to_text") {
+            std::string value = generateExpression(node->children[0]);
+            if (node->tacName == "char") {
+                std::string code = newTemp();
+                out << code << " = " << value << " + 0\n";
+                value = code;
+            }
+            std::string temp = newTemp();
+            out << temp << " = \"\" + " << value << '\n';
+            return temp;
+        }
+
         // Binary expression
         if (node->kind == "binary") {
 

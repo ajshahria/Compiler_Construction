@@ -1,0 +1,14 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          3     I/O           enables cout / endl  - std::cout / std::cin streams
+<string>            4     Containers    enables string  - text strings
+Semantic error [line 10]: invalid operands to '&': float and int (bitwise operators need int operands)
+Semantic error [line 11]: invalid operand to '~': float (needs int)
+Semantic error [line 12]: invalid cast from string to int
+Semantic error [line 13]: the two values of '?:' must have the same type, found int and string
+Semantic error [line 14]: invalid operands to '+': string and int (a string joins only a string or a char)
+Semantic error [line 15]: condition of 'if' must be bool or a number, found string
+Semantic error [line 17]: 'm' is a 2D array: write m[i][j]
+Semantic error [line 19]: 'v' is not a 2D array: write v[i]
+Compilation failed: 8 semantic error(s).

@@ -33,8 +33,18 @@
  *     param t1              pass an argument, then
  *     t2 = call f 2         call f with the last 2 params (or: call f 2)
  *     if t1 goto L1         conditional jump (switch, do-while)
+ *     param a[]  formal b[] an array passed whole (b names the caller's array)
  * A func ... endfunc block is skipped when execution reaches it: its code
- * only runs through a call.
+ * only runs through a call. A prototype produces no code.
+ *
+ * Everyday C:
+ *     t1 = a & b            bitwise (also | ^ << >>), t2 = ~ a
+ *     t1 = (float) a        a cast (int, float, bool, char, long)
+ *     5L                    a long long constant
+ *     c ? a : b             ifFalse c goto L1; t = a; goto L2; L1: t = b; L2:
+ *     i++ in an expression  t1 = i; t2 = t1 + 1; i = t2   (the value: t1;
+ *                           ++i reads i again after the store)
+ *     m[i][j]               element i * cols + j (worked out by the semantic analyzer)
  *
  *     for (init; c; u) S        do S while (c);       switch (e) { case 1: S1 default: S2 }
  *       <init>                  L1:                     t1 = e
@@ -156,6 +166,9 @@ static char *float_text(double value)
 }
 
 static char *gen_call(Expr *e, int want_value);
+static const char *tac_type(Type type);
+static char *gen_converted(Expr *e, Type to);
+static char *gen_incdec(Expr *e);
 
 /* Emits the code for an expression and returns the address (variable,
  * constant or temporary) that holds its value. */
@@ -165,7 +178,9 @@ static char *gen_expr(Expr *e)
 
     switch (e->kind) {
     case EX_INT:
-        snprintf(text, sizeof text, "%ld", e->as.integer);
+        long_text(e->as.integer, text);
+        if (e->type == TYPE_LONG)
+            strcat(text, "L");                /* a long long constant */
         return copy_string(text);
     case EX_FLOAT:
         return float_text(e->as.real);
@@ -201,8 +216,91 @@ static char *gen_expr(Expr *e)
     }
     case EX_CALL:
         return gen_call(e, 1);
+    case EX_TERNARY: {
+        int else_label = new_label();
+        int end_label = new_label();
+        char *cond = gen_expr(e->as.ternary.cond);
+        char *result = new_temp();
+        emit("ifFalse %s goto L%d\n", cond, else_label);
+        free(cond);
+        char *value = gen_converted(e->as.ternary.then_value, e->type);
+        emit("%s = %s\n", result, value);
+        free(value);
+        emit("goto L%d\n", end_label);
+        emit("L%d:\n", else_label);
+        value = gen_converted(e->as.ternary.else_value, e->type);
+        emit("%s = %s\n", result, value);
+        free(value);
+        emit("L%d:\n", end_label);
+        return result;
+    }
+    case EX_CAST: {
+        char *operand = gen_expr(e->as.cast.operand);
+        char *result = new_temp();
+        emit("%s = (%s) %s\n", result, tac_type(e->type), operand);
+        free(operand);
+        return result;
+    }
+    case EX_INCDEC:
+        return gen_incdec(e);
+    case EX_SIZEOF:                 /* made an IntLiteral by the semantic analyzer */
+        break;
     }
     return copy_string("?");
+}
+
+/* The type of a cast in the TAC: (int) (float) (bool) (char) (long). */
+static const char *tac_type(Type type)
+{
+    return type == TYPE_FLOAT ? "float" : type == TYPE_BOOL ? "bool" : type == TYPE_CHAR ? "char"
+         : type == TYPE_LONG ? "long" : "int";
+}
+
+/* The value of e as a value of type `to` (a cast when its type differs),
+ * so both values of ?: reach the result with one type. */
+static char *gen_converted(Expr *e, Type to)
+{
+    char *value = gen_expr(e);
+    if (e->type == to)
+        return value;
+    char *result = new_temp();
+    emit("%s = (%s) %s\n", result, tac_type(to), value);
+    free(value);
+    return result;
+}
+
+/* i++ / ++i / a[k]-- inside an expression: the old value is read, the new
+ * one stored; postfix gives the old value, prefix the variable read again
+ * (so a char that wraps gives what was stored). */
+static char *gen_incdec(Expr *e)
+{
+    Expr *target = e->as.incdec.target;
+    const char *name = target->tac_name;
+    char *index = target->kind == EX_INDEX ? gen_expr(target->as.index.index) : NULL;
+    char *old = new_temp();
+    char *sum = new_temp();
+    if (index != NULL)
+        emit("%s = %s[%s]\n", old, name, index);
+    else
+        emit("%s = %s\n", old, name);
+    emit("%s = %s %s 1\n", sum, old, e->as.incdec.increment ? "+" : "-");
+    if (index != NULL)
+        emit("%s[%s] = %s\n", name, index, sum);
+    else
+        emit("%s = %s\n", name, sum);
+    free(sum);
+    if (!e->as.incdec.prefix) {
+        free(index);
+        return old;
+    }
+    free(old);
+    char *now = new_temp();
+    if (index != NULL)
+        emit("%s = %s[%s]\n", now, name, index);
+    else
+        emit("%s = %s\n", now, name);
+    free(index);
+    return now;
 }
 
 /* A call: every argument is computed first (an argument may itself contain
@@ -216,10 +314,11 @@ static char *gen_call(Expr *e, int want_value)
         perror("out of memory");
         exit(2);
     }
-    for (size_t i = 0; i < args->count; i++)
-        addresses[i] = gen_expr(args->items[i]);
+    for (size_t i = 0; i < args->count; i++)          /* an array is passed whole: its name */
+        addresses[i] = args->items[i]->by_address ? copy_string(args->items[i]->tac_name)
+                                                  : gen_expr(args->items[i]);
     for (size_t i = 0; i < args->count; i++) {
-        emit("param %s\n", addresses[i]);
+        emit("param %s%s\n", addresses[i], args->items[i]->by_address ? "[]" : "");
         free(addresses[i]);
     }
     free(addresses);
@@ -475,10 +574,13 @@ static void gen_stmt(Stmt *s)
         break;
 
     case ST_BLOCK:
+    case ST_GROUP:
         gen_list(s->as.block);
         break;
 
     case ST_FUNCTION:
+        if (s->as.function.body == NULL)      /* a prototype */
+            break;
         current_function = s;
         if (strcmp(s->as.function.name, "main") == 0) {   /* main(): its body is the program */
             gen_list(s->as.function.body);
@@ -488,7 +590,7 @@ static void gen_stmt(Stmt *s)
             ParamList *params = s->as.function.params;
             emit("func %s:\n", s->as.function.name);
             for (size_t i = 0; i < params->count; i++)
-                emit("formal %s\n", params->items[i].tac_name);
+                emit("formal %s%s\n", params->items[i].tac_name, params->items[i].is_array ? "[]" : "");
             gen_list(s->as.function.body);
             emit("endfunc\n");
         }

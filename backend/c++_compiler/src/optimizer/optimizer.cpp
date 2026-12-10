@@ -3,7 +3,12 @@
 #include <set>
 
 static bool isBinaryOp(Op op) {
-    return op >= Op::Add && op <= Op::Or;
+    return op >= Op::Add && op <= Op::Shr;
+}
+
+// An integer result: an int wraps around at 32 bits, like the program would.
+static Operand intOf(long long v, Type t) {
+    return t == TY_LONG ? Operand::intc(v, TY_LONG) : Operand::intc((int)v);
 }
 
 static double numVal(const Operand& o) { return o.kind == Operand::FloatC ? o.fv : (double)o.iv; }
@@ -13,7 +18,13 @@ static bool fold(const Instr& in, Operand& out) {
     if (in.op == Op::IntToFloat) { out = Operand::floatc((double)in.a.iv); return true; }
     if (in.op == Op::Not) { out = Operand::boolc(!in.a.iv); return true; }
     if (in.op == Op::Neg) {
-        out = in.a.kind == Operand::FloatC ? Operand::floatc(-in.a.fv) : Operand::intc(-in.a.iv);
+        out = in.a.kind == Operand::FloatC ? Operand::floatc(-in.a.fv) : intOf(-in.a.iv, in.a.ty);
+        return true;
+    }
+    if (in.op == Op::BitNot) { out = intOf(~in.a.iv, in.a.ty); return true; }
+    if (in.op == Op::Cast) {               // to int, char or long long
+        long long v = in.a.kind == Operand::FloatC ? (long long)in.a.fv : in.a.iv;
+        out = in.ty == TY_CHAR ? Operand::charc((signed char)v) : intOf(v, in.ty);
         return true;
     }
     if (!isBinaryOp(in.op)) return false;
@@ -43,13 +54,19 @@ static bool fold(const Instr& in, Operand& out) {
             default: return false;
         }
     }
-    long x = a.iv, y = b.iv;
+    long long x = a.iv, y = b.iv;
+    Type t = in.ty;
     switch (in.op) {
-        case Op::Add: out = Operand::intc(x + y); return true;
-        case Op::Sub: out = Operand::intc(x - y); return true;
-        case Op::Mul: out = Operand::intc(x * y); return true;
-        case Op::Div: if (y == 0) return false; out = Operand::intc(x / y); return true;
-        case Op::Mod: if (y == 0) return false; out = Operand::intc(x % y); return true;
+        case Op::Add: out = intOf(x + y, t); return true;
+        case Op::Sub: out = intOf(x - y, t); return true;
+        case Op::Mul: out = intOf(x * y, t); return true;
+        case Op::Div: if (y == 0) return false; out = intOf(x / y, t); return true;
+        case Op::Mod: if (y == 0) return false; out = intOf(x % y, t); return true;
+        case Op::BitAnd: out = intOf(x & y, t); return true;
+        case Op::BitOr:  out = intOf(x | y, t); return true;
+        case Op::BitXor: out = intOf(x ^ y, t); return true;
+        case Op::Shl: if (y < 0 || y > 63) return false; out = intOf(x << y, t); return true;
+        case Op::Shr: if (y < 0 || y > 63) return false; out = intOf(x >> y, t); return true;
         case Op::Lt:  out = Operand::boolc(x < y);  return true;
         case Op::Gt:  out = Operand::boolc(x > y);  return true;
         case Op::Le:  out = Operand::boolc(x <= y); return true;
@@ -61,7 +78,8 @@ static bool fold(const Instr& in, Operand& out) {
 }
 
 static bool definesResult(Op op) {
-    return op == Op::Assign || op == Op::Not || op == Op::Neg || op == Op::IntToFloat ||
+    return op == Op::Assign || op == Op::Not || op == Op::Neg || op == Op::BitNot || op == Op::Cast ||
+           op == Op::ToString || op == Op::IntToFloat ||
            op == Op::Read || isBinaryOp(op) || op == Op::Load || op == Op::Formal;
 }
 

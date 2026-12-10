@@ -1,0 +1,22 @@
+// flags: --run
+// Several variables in one declaration: each gets its own declaration, in order,
+// so a later initializer can use an earlier variable (int a = 1, b = a + 1;).
+#include <stdio.h>
+
+int total = 0, calls;
+
+int main() {
+    int a = 1, b = a + 1, c;
+    c = a + b;
+    float x, y = 2.5;
+    x = y * 2;
+    char first = 'A', last = 'Z';
+    printf("%d %d %d %.1f %c%c\n", a, b, c, x, first, last);
+    for (int i = 0; i < 3; i++) {
+        int square = i * i, cube = square * i;
+        total += cube;
+    }
+    calls = 3;
+    printf("%d %d\n", total, calls);
+    return 0;
+}

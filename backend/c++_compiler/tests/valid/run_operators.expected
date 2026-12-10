@@ -1,0 +1,10 @@
+compound 1
+inc 5 7 7 6
+elements 11 2 1
+ternary 100 odd
+casts 3.5 3 B 65 1.75
+bits 6 63 30 16 7 -1
+chain 21
+04 13 
+literals 2.5 100 1000
+321 zero

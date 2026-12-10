@@ -32,13 +32,13 @@ During the semester the compiler phases were studied separately. This project jo
 - `print e;` (the manual's form), `cout << e << "text" << endl;`, `cin >> x >> y;`
 - `if`, `if-else`, `while`
 - nested blocks, each with its own scope
-- bonus: `for`, `do-while`, `switch`/`case`/`default`/`break`, `continue`, `x++`, `++x`, `x--`, `--x`, one-dimensional arrays, functions with parameters and `return`
+- bonus: `for`, `do-while`, `switch`/`case`/`default`/`break`, `continue`, `x++`, `++x`, `x--`, `--x`, arrays (also 2D), functions with parameters and `return`
 
 **Operators:** `+ - * / %`, `< > <= >= == !=`, `&& || !`, unary `-`.
 
 **Program form:** a file with no `#include` and no `main` is compiled as the manual's language: a bare list of statements, exactly as the sample program in section 5.5. Any other file is C++: it must include `<iostream>` before any code and define `int main() { ... }`; only global variables and other functions may appear outside `main`. `--strict` always requires the C++ form; `--manual` (or `--allow-no-header` and `--allow-no-main`) relaxes it.
 
-**Left out on purpose** to keep the compiler small: `?:`, `+= -= *= /=`, `double`, `long`, `short`, `const` and `int a, b;`. Each gives one clear error, such as `'+=' is not supported in this language`.
+**Everyday C++ syntax (beyond the manual):** several variables per declaration (`int a, b = 2;`), compound assignments (`+= -= *= /= %= &= |= ^= <<= >>=`), `x = y = 0`, `++`/`--` inside expressions, the ternary `?:`, casts (`(int)x`, `int(x)`, `static_cast<double>(n)`), bitwise operators, `sizeof`, commas in `for`, numbers as conditions (`while (n)`, `!n`), the types `double` (a float), `long long` (64 bits), `short` / `long` / `unsigned` (ints) and `const`, and the literals `0x1F`, `1e3`, `2.5f`, `100L`. Functions also take prototypes, array parameters, references (`int& x`), default values and overloads; arrays may be 2D and sized by a `const int`. These were first left out to keep the compiler small and later added back, because almost every textbook program uses some of them.
 
 The complete CFG, precedence table and lexical rules are in [`grammar.md`](grammar.md).
 
@@ -56,7 +56,7 @@ The complete CFG, precedence table and lexical rules are in [`grammar.md`](gramm
 | `if`/`while`/`for`/`do-while` condition | bool | |
 | array index | int | |
 
-**char and strings (beyond the manual).** The manual's language has no text type, but a C++ program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A'; cin >> c; cout << c;`), char arrays (`char name[50]; cin >> name; cout << name;`, `char s[] = "hi"`) and `string` (`string s = "hi"; s + t; s == t`, which needs `#include <string>`). A char is a small integer: `c + 1` is an int, and char and int assign to each other. A char array is used whole only in `cin >>` and `cout <<`. In the TAC, constants are written `'A'` and `"text"`, `cin >> s` and `cout << s` on a char array are `reads s` and `outsa s`, and `s + t` on strings joins the text. The optimizer folds a char like an int and never folds a string. Member functions (`s.length()`) and arrays of strings are reported as not supported.
+**char and strings (beyond the manual).** The manual's language has no text type, but a C++ program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A'; cin >> c; cout << c;`), char arrays (`char name[50]; cin >> name; cout << name;`, `char s[] = "hi"`) and `string` (`string s = "hi"; s + t; s == t; to_string(n)`, which needs `#include <string>`). A char is a small integer: `c + 1` is an int, and char and int assign to each other. A char array is used whole only in `cin >>` and `cout <<`. In the TAC, constants are written `'A'` and `"text"`, `cin >> s` and `cout << s` on a char array are `reads s` and `outsa s`, `s + t` on strings joins the text, and `to_string(n)` is `t = to_string n`. The optimizer folds a char like an int and never folds a string. Member functions (`s.length()`) and arrays of strings are reported as not supported.
 
 ## 4. Compiler architecture
 
@@ -82,7 +82,7 @@ The driver, `src/main.cpp`, runs the phases in order and stops after the first p
 - Multi-character operators (`<< >> ++ -- <= >= == != && ||`) win over single characters by longest match.
 - Float literals accept a fraction or an exponent (`3.14`, `.5`, `1e3`); `[0-9]+` is an integer literal. String and character literals are kept for `cout`.
 - `[0-9]+{ID}`, such as `2abc`, is reported as an *invalid identifier*.
-- `+= -= *= /= ?` are reported as *not supported in this language* in one line, instead of causing a confusing syntax error later.
+- Type keywords pass their size in bytes to the parser (`double` 8, `long long` 8, `char` 1) for `sizeof`; `short`, `long` and `unsigned` (with an optional `int`) are int tokens and `long long` a 64-bit one. Integer literals may be hex or octal and carry `u`/`l`/`ll` suffixes; one written with `ll` or too big for an `int` is a `LONG_LIT`.
 - `//` comments, whitespace and `/* */` comments are discarded. `/*` enters an exclusive `BLOCKCOMMENT` start condition; end-of-file inside it reports *unterminated block comment* at the line where the comment opened. An unterminated string is reported the same way.
 - `.` catches every other character, reports *invalid character* and skips it, so all lexical errors in a file are found.
 
@@ -181,14 +181,16 @@ The compiler has no x86 assembly output; the C and Java compilers have `--asm`.
 | Accepting both the manual's bare statement list and real C++ programs. | A file with no `#include` and no `main` is treated as the manual's form; the driver checks the C++ shape only for other files. `--strict` and `--manual` force one form. |
 | `#include` lines are not tokens of the language. | A small preprocessor module records each header with its line, checks it against the known headers and enforces "includes before code"; `cout` and `cin` need `<iostream>`. |
 | A shadowing variable overwrote the outer one in the TAC. | Unique TAC names (`x_1`) given by the symbol table. |
-| Removed operators such as `+=` or `?` only caused a confusing syntax error. | One lexer rule reports each of them as *not supported in this language*. |
+| `cout << a << b` and the shift `a << b` share the token `<<`. | `<<` has its C++ precedence in expressions, and the cout item rule `cout_list → expr` carries the precedence of `<<`, so in a cout chain each `<<` starts a new item; a shift inside cout needs parentheses, as it does in C++. |
+| `a[k++] += 1` must work out its index once. | The read of `a[k++]` shares the index node of the write, and the TAC generator evaluates it once for both. |
+| A reference parameter or an array parameter must change the caller's variable. | `param &x` / `param a[]` pass the caller's variable or array itself; the interpreter's frames live in a deque, so references into older frames stay valid while calls go on. |
 | Keeping the compiler small enough to explain, without losing bonus marks. | About 930 lines were removed (`?:`, compound assignment, extra types, assembly output and the first interpreter); every item of section 14 still works. |
 | Running C++ programs and reading `cin` input again after the trim. | A new, smaller interpreter (`src/interpreter/`) runs the TAC instruction list directly, with one frame per call. |
 | Tests failed on Windows because of CRLF line endings. | The test runner strips `\r` before comparing outputs. |
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **59 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **71 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

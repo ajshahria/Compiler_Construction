@@ -18,6 +18,8 @@
  *   if         -               condition, then [, else]
  *   while      -               condition, body
  *   for        -               init?, condition?, update?, body   (may be null)
+ *   for_each   element type    id, array id, body    for (int x : a) (bonus; the semantic
+ *                                                    analyzer turns it into an index 'for')
  *   do_while   -               body, condition
  *   switch     -               selector, cases
  *   cases      -               case / default clauses
@@ -38,6 +40,7 @@
  *   inc / dec  variable name   [index]   (an index for a[i]++)
  *   binary     operator        left, right
  *   unary      operator        operand
+ *   to_text    String.valueOf  value     String.valueOf(x), Integer.toString(n)  (bonus)
  *   literal    value           -
  *   id         name            -
  */

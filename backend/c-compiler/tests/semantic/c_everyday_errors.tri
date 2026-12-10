@@ -1,0 +1,31 @@
+#include <stdio.h>
+int twice(int a);
+float twice(int a) { return a * 2; }
+int never(int n);
+int total(int a[], int n) { return sizeof(a); }
+int grid(int m[][3]) { return m[0][0]; }
+int unnamed(int) { return 0; }
+int main() {
+    const int N = 3;
+    const int LIMIT = 10;
+    int v[N] = {1, 2, 3};
+    LIMIT = 11;
+    LIMIT++;
+    LIMIT += 2;
+    float f = 1.5;
+    float fs[3];
+    int x = f & 2;
+    int y = ~f;
+    int z = x ? 1 : true;
+    long long big = 5;
+    printf("%d\n", big);
+    printf("%lld\n", x);
+    int m[2][3];
+    m[1] = 4;
+    int w = m[0];
+    int k = total(fs, 3);
+    int j = total(x, 3);
+    int q = grid(v);
+    int r = never(2);
+    return 0;
+}

@@ -1,0 +1,20 @@
+exit 1
+line 3: semantic error: conflicting types for 'twice' (first declared at line 2)
+line 5: semantic error: sizeof on array parameter 'a' gives the size of an address, not of the array (pass the length as another parameter)
+line 7: semantic error: parameter 1 of 'unnamed' needs a name
+line 11: semantic error: variable-sized array 'v' may not be initialized (its size is a variable, as in C)
+line 12: semantic error: invalid assignment: 'LIMIT' is const and cannot be changed
+line 13: semantic error: invalid assignment: 'LIMIT' is const and cannot be changed
+line 14: semantic error: invalid assignment: 'LIMIT' is const and cannot be changed
+line 17: semantic error: invalid expression: operator '&' needs integer operands, got float and int
+line 18: semantic error: invalid expression: operator '~' needs an integer operand, got float
+line 19: semantic error: invalid expression: the two values of '?:' must have the same type, got int and bool
+line 21: semantic error: type mismatch: '%d' in printf expects an int, got a long long (use %lld)
+line 22: semantic error: type mismatch: '%lld' in printf expects a long long, got an int (use %d)
+line 24: semantic error: invalid expression: 2D array 'm' needs two indexes (write m[i][j])
+line 25: semantic error: invalid expression: 2D array 'm' needs two indexes (write m[i][j])
+line 26: semantic error: type mismatch: argument 1 of 'total' must be an array of int, but 'fs' is an array of float
+line 27: semantic error: type mismatch: argument 1 of 'total' must be an array of int, got an int value
+line 28: semantic error: type mismatch: argument 1 of 'grid' must be a 2D array with that many columns, but 'v' has 0 column(s)
+line 29: semantic error: function 'never' is declared (line 4) but never defined: undefined reference
+Compilation failed: 18 semantic error(s).

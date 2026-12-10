@@ -95,14 +95,22 @@ Symbol *symtab_insert(SymbolTable *table, char *name, Type type, int line)
 /* The type as shown by --symtab: int, an array int[5], or a function int(int,float). */
 static void type_text(const Symbol *s, char *type, size_t size)
 {
-    snprintf(type, size, "%s", type_name(s->type));
-    if (s->length > 0)
+    snprintf(type, size, "%s", s->is_function && s->type == TYPE_VOID ? "void"
+                               : declared_type_name(s->type, s->size, s->is_function ? 0 : s->is_const));
+    if (s->length > 0 && s->cols > 0)
+        snprintf(type + strlen(type), size - strlen(type), "[%ld][%ld]", s->length / s->cols, s->cols);
+    else if (s->length > 0)
         snprintf(type + strlen(type), size - strlen(type), "[%ld]", s->length);
+    else if (s->length < 0 && s->cols > 0)
+        snprintf(type + strlen(type), size - strlen(type), "[][%ld]", s->cols);
+    else if (s->length < 0)
+        snprintf(type + strlen(type), size - strlen(type), "[]");
     if (s->is_function) {
         snprintf(type + strlen(type), size - strlen(type), "(");
         for (size_t i = 0; s->params != NULL && i < s->params->count; i++)
-            snprintf(type + strlen(type), size - strlen(type), "%s%s", i ? "," : "",
-                     type_name(s->params->items[i].type));
+            snprintf(type + strlen(type), size - strlen(type), "%s%s%s", i ? "," : "",
+                     declared_type_name(s->params->items[i].type, s->params->items[i].size, 0),
+                     s->params->items[i].is_array ? "[]" : "");
         snprintf(type + strlen(type), size - strlen(type), ")");
     }
 }
