@@ -16,11 +16,20 @@ struct Symbol {
     Type type;
     int scopeId;         // unique id of the scope it belongs to (0 = global)
     int line;            // line declared
-    long length;         // arrays (bonus): number of elements; 0 for a variable
+    long length;         // arrays (bonus): number of elements (-1: an array parameter); 0 for a variable
+    long cols;           // 2D arrays: elements per row; 0 otherwise
+    int size;            // bytes of one element (sizeof)
+    bool isConst;        // const: cannot be assigned
+    bool hasValue;       // a const int whose value is known (it can size an array)
+    long long value;
     bool isFunction;     // functions (bonus): type is the return type
     std::vector<Type> params;   // functions: parameter types
+    std::vector<int> paramKinds;    // functions: PARAM_VALUE, PARAM_ARRAY or PARAM_REF (ast.h)
+    std::vector<long> paramCols;    // functions: cols of a 2D array parameter
+    size_t required;            // functions: parameters without a default value
     std::string function;       // the function (other than main) whose local this is, or ""
-    Symbol() : type(TY_INT), scopeId(0), line(0), length(0), isFunction(false) {}
+    Symbol() : type(TY_INT), scopeId(0), line(0), length(0), cols(0), size(4), isConst(false),
+               hasValue(false), value(0), isFunction(false), required(0) {}
 };
 
 class SymbolTable {

@@ -6,16 +6,20 @@
 // a 'func f: ... endfunc' block with one 'formal' per parameter, and a call is one 'param'
 // per argument followed by 'call f n'. Arguments, return values and stored elements are
 // converted to float where needed, like assignments. The functions' code comes after main.
+// An array argument is passed as 'param a[]' and a reference argument as 'param &x': the
+// function then works on the caller's array or variable. An overloaded function's TAC name
+// is f#2, f#3, ... c ? a : b and x++ inside an expression become plain jumps and assignments.
 #include "tac.h"
 #include <iomanip>
+#include <map>
 #include <sstream>
 
 Operand Operand::var(const std::string& n, Type t) { Operand o; o.kind = Var; o.name = n; o.ty = t; return o; }
 Operand Operand::temp(const std::string& n, Type t) { Operand o; o.kind = Temp; o.name = n; o.ty = t; return o; }
-Operand Operand::intc(long v) { Operand o; o.kind = IntC; o.iv = v; o.ty = TY_INT; return o; }
+Operand Operand::intc(long long v, Type t) { Operand o; o.kind = IntC; o.iv = v; o.ty = t; return o; }
 Operand Operand::floatc(double v) { Operand o; o.kind = FloatC; o.fv = v; o.ty = TY_FLOAT; return o; }
 Operand Operand::boolc(bool v) { Operand o; o.kind = BoolC; o.iv = v ? 1 : 0; o.ty = TY_BOOL; return o; }
-Operand Operand::charc(long v) { Operand o; o.kind = CharC; o.iv = v; o.ty = TY_CHAR; return o; }
+Operand Operand::charc(long long v) { Operand o; o.kind = CharC; o.iv = v; o.ty = TY_CHAR; return o; }
 Operand Operand::strc(const std::string& t) { Operand o; o.kind = StrC; o.name = t; o.ty = TY_STRING; return o; }
 
 namespace {
@@ -33,25 +37,38 @@ public:
     std::vector<Ctx> ctx;
     std::string exitLabel;   // target of 'return', created on first use
     FunctionNode* function;  // the function being generated (NULL: main / top level)
+    std::map<Node*, Operand> indexes;   // a[i] += e: the index of the element, already worked out
     std::vector<FunctionNode*> functions;   // generated after main
     Generator() : tempCount(0), labelCount(0), function(NULL) {}
 
     // A call: every argument first (an argument may itself contain a call), then the params.
+    // A reference argument passes its variable (or element: array and index), an array argument the array.
     Operand call(CallNode* c, Type type, bool wantValue, const SymbolTable& table) {
         const Symbol* f = NULL;
         const std::vector<Symbol>& all = table.allSymbols();
         for (size_t i = 0; i < all.size(); i++)
-            if (all[i].isFunction && all[i].name == c->name) { f = &all[i]; break; }
-        std::vector<Operand> args;
+            if (all[i].isFunction && all[i].name == c->label) { f = &all[i]; break; }
+        std::vector<Instr> params;
         for (size_t i = 0; i < c->args.size(); i++) {
-            Operand a = expr(c->args[i]);
-            if (f && i < f->params.size() && f->params[i] == TY_FLOAT) a = toFloat(a);
-            args.push_back(a);
+            Node* e = c->args[i];
+            int kind = f && i < f->paramKinds.size() ? f->paramKinds[i] : PARAM_VALUE;
+            Instr p; p.ty = e->type;
+            if (kind == PARAM_ARRAY) {
+                p.op = Op::ParamArr; p.result = Operand::var(static_cast<IdentNode*>(e)->uname, e->type);
+            } else if (kind == PARAM_REF && e->kind == NodeKind::Index) {
+                IndexNode* x = static_cast<IndexNode*>(e);
+                p.op = Op::ParamRef; p.a = expr(x->index); p.result = Operand::var(x->uname, x->type);
+            } else if (kind == PARAM_REF) {
+                p.op = Op::ParamRef; p.result = Operand::var(static_cast<IdentNode*>(e)->uname, e->type);
+            } else {
+                p.op = Op::Param; p.a = expr(e);
+                if (f && i < f->params.size()) p.a = convertTo(p.a, f->params[i]);
+                p.ty = p.a.ty;
+            }
+            params.push_back(p);
         }
-        for (size_t i = 0; i < args.size(); i++) {
-            Instr p; p.op = Op::Param; p.a = args[i]; p.ty = args[i].ty; emit(p);
-        }
-        Instr in; in.op = Op::Call; in.label = c->name; in.argc = (int)args.size(); in.ty = type;
+        for (size_t i = 0; i < params.size(); i++) emit(params[i]);
+        Instr in; in.op = Op::Call; in.label = c->label; in.argc = (int)params.size(); in.ty = type;
         Operand result;
         if (wantValue) { result = newTemp(type); in.result = result; }
         emit(in);
@@ -87,9 +104,64 @@ public:
         return t;
     }
 
+    // A value stored into type t: to float, or a float or long long into an int / char / long long
+    // (an int widens into a long long or narrows into a char by itself when stored).
+    Operand convertTo(const Operand& o, Type t) {
+        if (t == TY_FLOAT) return toFloat(o);
+        if (o.ty == t || !isInteger(t) || !(o.ty == TY_FLOAT || o.ty == TY_LONG)) return o;
+        Operand r = newTemp(t);
+        Instr i; i.op = Op::Cast; i.result = r; i.a = o; i.ty = t; emit(i);
+        return r;
+    }
+
+    // c ? a : b  ->  ifFalse c goto L1; t = a; goto L2; L1: t = b; L2:
+    Operand ternary(TernaryNode* q) {
+        Operand c = expr(q->cond);
+        Operand t = newTemp(q->type);
+        std::string lElse = newLabel(), lEnd = newLabel();
+        emitIfFalse(c, lElse);
+        emitAssign(t, convertTo(expr(q->a), q->type));
+        emitGoto(lEnd);
+        emitLabel(lElse);
+        emitAssign(t, convertTo(expr(q->b), q->type));
+        emitLabel(lEnd);
+        return t;
+    }
+
+    // ++x / x++ (and --) in an expression: x = x + 1, and the new (++x) or old (x++) value.
+    Operand incDec(UnaryNode* u) {
+        Node* v = u->operand;
+        Type ty = v->type;
+        Operand var, index, now;
+        if (v->kind == NodeKind::Index) {
+            IndexNode* x = static_cast<IndexNode*>(v);
+            index = expr(x->index);
+            var = Operand::var(x->uname, ty);
+            now = newTemp(ty);
+            Instr ld; ld.op = Op::Load; ld.result = now; ld.a = var; ld.b = index; ld.ty = ty; emit(ld);
+        } else {
+            var = Operand::var(static_cast<IdentNode*>(v)->uname, ty);
+            now = var;
+        }
+        Operand old = now;
+        if (u->op[0] == 'x' && v->kind == NodeKind::Ident) { old = newTemp(ty); emitAssign(old, now); }
+        Operand next = newTemp(ty);
+        Instr add; add.op = u->op.find('+') != std::string::npos ? Op::Add : Op::Sub;
+        add.result = next; add.a = old;
+        add.b = ty == TY_FLOAT ? Operand::floatc(1) : Operand::intc(1);
+        add.ty = ty == TY_FLOAT ? TY_FLOAT : intResult(ty, TY_INT);
+        emit(add);
+        if (v->kind == NodeKind::Index) {
+            Instr st; st.op = Op::Store; st.result = var; st.a = index; st.b = next; st.ty = ty; emit(st);
+        } else {
+            emitAssign(var, next);
+        }
+        return u->op[0] == 'x' ? old : next;
+    }
+
     Operand expr(Node* n) {
         switch (n->kind) {
-            case NodeKind::IntLit:   return Operand::intc(static_cast<IntLitNode*>(n)->value);
+            case NodeKind::IntLit:   return Operand::intc(static_cast<IntLitNode*>(n)->value, n->type);
             case NodeKind::FloatLit: return Operand::floatc(static_cast<FloatLitNode*>(n)->value);
             case NodeKind::BoolLit:  return Operand::boolc(static_cast<BoolLitNode*>(n)->value);
             case NodeKind::CharLit:  return Operand::charc(static_cast<CharLitNode*>(n)->value);
@@ -100,17 +172,35 @@ public:
             }
             case NodeKind::Unary: {
                 UnaryNode* u = static_cast<UnaryNode*>(n);
+                if (u->op == "sizeof") return Operand::intc(u->size);
+                if (u->op == "++x" || u->op == "--x" || u->op == "x++" || u->op == "x--") return incDec(u);
                 Operand a = expr(u->operand);
+                if (u->castTo != TY_ERROR) {        // (int)x
+                    if (u->castTo == a.ty || u->castTo == TY_STRING) return a;
+                    if (u->castTo == TY_FLOAT) return toFloat(a);
+                    Operand t = newTemp(u->castTo);
+                    Instr i; i.result = t; i.a = a;
+                    if (u->castTo == TY_BOOL) {     // (bool)x is x != 0
+                        i.op = Op::Ne; i.b = a.ty == TY_FLOAT ? Operand::floatc(0) : Operand::intc(0);
+                        i.ty = a.ty == TY_FLOAT ? TY_FLOAT : TY_INT;
+                    } else {
+                        i.op = Op::Cast; i.ty = u->castTo;
+                    }
+                    emit(i);
+                    return t;
+                }
                 Operand t = newTemp(u->type);
-                Instr i; i.op = u->op == "!" ? Op::Not : u->op == "to_string" ? Op::ToString : Op::Neg;
+                Instr i; i.op = u->op == "!" ? Op::Not : u->op == "to_string" ? Op::ToString
+                              : u->op == "~" ? Op::BitNot : Op::Neg;
                 i.result = t; i.a = a; i.ty = a.ty;
                 emit(i);
                 return t;
             }
+            case NodeKind::Ternary: return ternary(static_cast<TernaryNode*>(n));
             case NodeKind::Binary: return binary(static_cast<BinaryNode*>(n));
             case NodeKind::Index: {
                 IndexNode* x = static_cast<IndexNode*>(n);
-                Operand i = expr(x->index);
+                Operand i = indexes.count(x->index) ? indexes[x->index] : expr(x->index);
                 Operand t = newTemp(x->type);
                 Instr in; in.op = Op::Load; in.result = t; in.a = Operand::var(x->uname, x->type); in.b = i;
                 in.ty = x->type;
@@ -134,7 +224,7 @@ public:
             opTy = TY_FLOAT;
         }
         else if (l.ty == TY_STRING || r.ty == TY_STRING) opTy = TY_STRING;   // join / compare text
-        else if (isInteger(l.ty) && isInteger(r.ty)) opTy = TY_INT;          // a char computes as an int
+        else if (isInteger(l.ty) && isInteger(r.ty)) opTy = intResult(l.ty, r.ty);   // a char computes as an int
         Instr i;
         const std::string& o = b->op;
         if (o == "+") i.op = Op::Add;       else if (o == "-") i.op = Op::Sub;
@@ -143,7 +233,10 @@ public:
         else if (o == ">") i.op = Op::Gt;   else if (o == "<=") i.op = Op::Le;
         else if (o == ">=") i.op = Op::Ge;  else if (o == "==") i.op = Op::Eq;
         else if (o == "!=") i.op = Op::Ne;  else if (o == "&&") i.op = Op::And;
-        else i.op = Op::Or;
+        else if (o == "||") i.op = Op::Or;  else if (o == "&") i.op = Op::BitAnd;
+        else if (o == "|") i.op = Op::BitOr; else if (o == "^") i.op = Op::BitXor;
+        else if (o == "<<") { i.op = Op::Shl; opTy = l.ty == TY_LONG ? TY_LONG : TY_INT; }
+        else { i.op = Op::Shr; opTy = l.ty == TY_LONG ? TY_LONG : TY_INT; }
         Operand t = newTemp(b->type);
         i.result = t; i.a = l; i.b = r; i.ty = opTy;
         emit(i);
@@ -165,10 +258,10 @@ public:
             case NodeKind::VarDecl: {
                 VarDeclNode* d = static_cast<VarDeclNode*>(n);
                 for (size_t k = 0; k < d->initList.size(); k++) {      // int a[] = {1, 2}
-                    Operand v = expr(d->initList[k]);
-                    if (d->declType == TY_FLOAT) v = toFloat(v);
+                    Operand v = convertTo(expr(d->initList[k]), d->declType);
+                    long pos = k < d->initPos.size() ? d->initPos[k] : (long)k;   // m[2][3] = {{1}, {4, 5}}
                     Instr in; in.op = Op::Store; in.result = Operand::var(d->uname, d->declType);
-                    in.a = Operand::intc((long)k); in.b = v; in.ty = d->declType;
+                    in.a = Operand::intc(pos); in.b = v; in.ty = d->declType;
                     emit(in);
                 }
                 if (d->hasText) {                                       // char s[] = "hi"
@@ -180,8 +273,7 @@ public:
                     }
                 }
                 if (d->init) {
-                    Operand v = expr(d->init);
-                    if (d->declType == TY_FLOAT) v = toFloat(v);
+                    Operand v = convertTo(expr(d->init), d->declType);
                     emitAssign(Operand::var(d->uname, d->declType), v);
                 }
                 break;
@@ -190,15 +282,15 @@ public:
                 AssignNode* a = static_cast<AssignNode*>(n);
                 if (a->index) {             // a[i] = v
                     Operand i = expr(a->index);
-                    Operand v = expr(a->value);
-                    if (a->type == TY_FLOAT) v = toFloat(v);
+                    indexes[a->index] = i;          // a[i] += e reads a[i] with the same index
+                    Operand v = convertTo(expr(a->value), a->type);
+                    indexes.erase(a->index);
                     Instr in; in.op = Op::Store; in.result = Operand::var(a->uname, a->type);
                     in.a = i; in.b = v; in.ty = a->type;
                     emit(in);
                     break;
                 }
-                Operand v = expr(a->value);
-                if (a->type == TY_FLOAT) v = toFloat(v);
+                Operand v = convertTo(expr(a->value), a->type);
                 emitAssign(Operand::var(a->uname, a->type), v);
                 break;
             }
@@ -275,8 +367,7 @@ public:
                 if (function) {             // return from a function
                     Instr in; in.op = Op::Return;
                     if (r->value) {
-                        Operand v = expr(r->value);
-                        if (function->retType == TY_FLOAT) v = toFloat(v);
+                        Operand v = convertTo(expr(r->value), function->retType);
                         in.a = v; in.ty = v.ty;
                     }
                     emit(in);
@@ -365,8 +456,8 @@ public:
             case NodeKind::Call:
                 call(static_cast<CallNode*>(n), n->type, false, *symbols);
                 break;
-            case NodeKind::Function:        // generated after main (see generateTAC)
-                functions.push_back(static_cast<FunctionNode*>(n));
+            case NodeKind::Function:        // generated after main (see generateTAC); a prototype has no code
+                if (static_cast<FunctionNode*>(n)->body) functions.push_back(static_cast<FunctionNode*>(n));
                 break;
             default:
                 break;
@@ -384,9 +475,10 @@ TacProgram generateTAC(BlockNode* program, const SymbolTable& table) {
     for (size_t k = 0; k < g.functions.size(); k++) {      // then every function
         FunctionNode* f = g.functions[k];
         g.function = f;
-        Instr start; start.op = Op::Func; start.label = f->name; g.emit(start);
+        Instr start; start.op = Op::Func; start.label = f->label; g.emit(start);
         for (size_t i = 0; i < f->params.size(); i++) {
-            Instr p; p.op = Op::Formal; p.result = Operand::var(f->params[i].uname, f->params[i].type);
+            Instr p; p.op = Op::Formal;
+            p.result = Operand::var(f->params[i].name.empty() ? "_" : f->params[i].uname, f->params[i].type);
             p.ty = f->params[i].type;
             g.emit(p);
         }
@@ -443,7 +535,9 @@ static const char* opSym(Op op) {
         case Op::Gt:  return ">";  case Op::Le:  return "<=";
         case Op::Ge:  return ">="; case Op::Eq:  return "==";
         case Op::Ne:  return "!="; case Op::And: return "&&";
-        case Op::Or:  return "||";
+        case Op::Or:  return "||"; case Op::BitAnd: return "&";
+        case Op::BitOr: return "|"; case Op::BitXor: return "^";
+        case Op::Shl: return "<<"; case Op::Shr: return ">>";
         default: return "?";
     }
 }
@@ -454,6 +548,8 @@ std::string instrStr(const Instr& i) {
         case Op::Assign:     ss << operandStr(i.result) << " = " << operandStr(i.a); break;
         case Op::Not:        ss << operandStr(i.result) << " = !" << operandStr(i.a); break;
         case Op::Neg:        ss << operandStr(i.result) << " = -" << operandStr(i.a); break;
+        case Op::BitNot:     ss << operandStr(i.result) << " = ~" << operandStr(i.a); break;
+        case Op::Cast:       ss << operandStr(i.result) << " = (" << typeName(i.ty) << ") " << operandStr(i.a); break;
         case Op::ToString:   ss << operandStr(i.result) << " = to_string " << operandStr(i.a); break;
         case Op::IntToFloat: ss << operandStr(i.result) << " = (float) " << operandStr(i.a); break;
         case Op::Label:      ss << i.label << ":"; break;
@@ -474,6 +570,11 @@ std::string instrStr(const Instr& i) {
         case Op::Return:     ss << "return"; if (i.a.kind != Operand::None) ss << " " << operandStr(i.a); break;
         case Op::EndFunc:    ss << "endfunc"; break;
         case Op::Param:      ss << "param " << operandStr(i.a); break;
+        case Op::ParamRef:
+            ss << "param &" << operandStr(i.result);
+            if (i.a.kind != Operand::None) ss << "[" << operandStr(i.a) << "]";
+            break;
+        case Op::ParamArr:   ss << "param " << operandStr(i.result) << "[]"; break;
         case Op::Call:
             if (i.result.kind != Operand::None) ss << operandStr(i.result) << " = ";
             ss << "call " << i.label << " " << i.argc;

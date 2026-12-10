@@ -1,0 +1,11 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          2     I/O           enables cout / endl  - std::cout / std::cin streams
+Semantic error [line 9]: invalid assignment: 'limit' is const and cannot be changed
+Semantic error [line 10]: invalid assignment: 'limit' is const and cannot be changed
+Semantic error [line 11]: const variable 'rate' must be initialized
+Semantic error [line 13]: array size 'n' must be a constant: declare it as 'const int n = ...;'
+Semantic error [line 15]: invalid assignment: 'nums' is const and cannot be changed
+Semantic error [line 16]: cin cannot read into const variable 'limit'
+Compilation failed: 6 semantic error(s).

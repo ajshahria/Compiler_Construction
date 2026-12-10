@@ -67,14 +67,22 @@ Symbol* SymbolTable::findClosed(const std::string& name) {
     return NULL;
 }
 
-// int, an array int[5], or a function int(int,float)
+// int, an array int[5] or int[2][3], a parameter int[] or int&, or a function int(int,float[])
 static std::string typeText(const Symbol& s) {
     std::ostringstream t;
-    t << typeName(s.type);
-    if (s.length > 0) t << "[" << s.length << "]";
+    if (s.isConst) t << "const ";
+    t << (s.type == TY_FLOAT && s.size == 8 ? "double" : typeName(s.type));
+    if (s.length > 0 && s.cols > 0) t << "[" << s.length / s.cols << "][" << s.cols << "]";
+    else if (s.length > 0) t << "[" << s.length << "]";
+    else if (s.length < 0) { t << "[]"; if (s.cols > 0) t << "[" << s.cols << "]"; }
     if (s.isFunction) {
         t << "(";
-        for (size_t i = 0; i < s.params.size(); i++) t << (i ? "," : "") << typeName(s.params[i]);
+        for (size_t i = 0; i < s.params.size(); i++) {
+            t << (i ? "," : "") << typeName(s.params[i]);
+            int kind = i < s.paramKinds.size() ? s.paramKinds[i] : 0;
+            if (kind == 1) { t << "[]"; if (s.paramCols[i] > 0) t << "[" << s.paramCols[i] << "]"; }
+            if (kind == 2) t << "&";
+        }
         t << ")";
     }
     return t.str();

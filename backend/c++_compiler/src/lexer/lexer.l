@@ -54,6 +54,17 @@ static int tok(int t, const char* name) {
 }
 #define YY_USER_ACTION yylloc.first_line = yylloc.last_line = yylineno;
 #define TOK(t) return tok(t, #t)
+
+/* A type keyword: its size in bytes goes to the parser (for sizeof). */
+#define TYPE(t, bytes) { yylval.ival = bytes; TOK(t); }
+
+/* An integer literal: decimal, hex (0x1F) or octal (017), with an optional u / l / ll suffix.
+ * It is a long long when written with ll or too big for an int. */
+static int intLiteral(const char* text) {
+    yylval.ival = strtoll(text, NULL, 0);
+    if (strstr(text, "ll") || strstr(text, "LL") || yylval.ival > 2147483647LL) return LONG_LIT;
+    return INT_LIT;
+}
 %}
 
 %option noyywrap
@@ -62,17 +73,30 @@ static int tok(int t, const char* name) {
 
 DIGIT   [0-9]
 LETTER  [A-Za-z_]
+W       [ \t]
+SIGN    ("signed"|"unsigned")
+ISUF    ([uU]([lL]|"ll"|"LL")?|([lL]|"ll"|"LL")[uU]?)
 
 %x BLOCKCOMMENT
 
 %%
 
-"int"       { TOK(KW_INT); }
-"float"     { TOK(KW_FLOAT); }
-"bool"      { TOK(KW_BOOL); }
-"char"      { TOK(KW_CHAR); }
-"string"    { TOK(KW_STRING); }
-"std::string" { TOK(KW_STRING); }
+"int"       TYPE(KW_INT, 4)
+"float"     TYPE(KW_FLOAT, 4)
+"double"    TYPE(KW_FLOAT, 8)
+"bool"      TYPE(KW_BOOL, 1)
+"char"      TYPE(KW_CHAR, 1)
+{SIGN}{W}+"char"   TYPE(KW_CHAR, 1)
+"string"    TYPE(KW_STRING, 32)
+"std::string" TYPE(KW_STRING, 32)
+ /* short, long and unsigned are ints (long is 4 bytes, as on Windows); long long is 64 bits */
+({SIGN}{W}+)?"long"{W}+"long"({W}+"int")?  TYPE(KW_INT, 8)
+({SIGN}{W}+)?"long"({W}+"int")?            TYPE(KW_INT, 4)
+({SIGN}{W}+)?"short"({W}+"int")?           TYPE(KW_INT, 2)
+{SIGN}({W}+"int")?                         TYPE(KW_INT, 4)
+"const"     { TOK(KW_CONST); }
+"sizeof"    { TOK(KW_SIZEOF); }
+"static_cast" { TOK(KW_STATIC_CAST); }
 "to_string"      { TOK(KW_TO_STRING); }
 "std::to_string" { TOK(KW_TO_STRING); }
 "if"        { TOK(KW_IF); }
@@ -98,9 +122,12 @@ LETTER  [A-Za-z_]
 "endl"      { TOK(KW_ENDL); }
 "std::endl" { TOK(KW_ENDL); }
 
-({DIGIT}+"."{DIGIT}*|"."{DIGIT}+)([eE][+\-]?{DIGIT}+)?  { yylval.fval = atof(yytext); TOK(FLOAT_LIT); }
-{DIGIT}+[eE][+\-]?{DIGIT}+                              { yylval.fval = atof(yytext); TOK(FLOAT_LIT); }
-{DIGIT}+                                                { yylval.ival = atol(yytext); TOK(INT_LIT); }
+({DIGIT}+"."{DIGIT}*|"."{DIGIT}+)([eE][+\-]?{DIGIT}+)?[fFlL]?  { yylval.fval = atof(yytext); TOK(FLOAT_LIT); }
+{DIGIT}+[eE][+\-]?{DIGIT}+[fFlL]?                              { yylval.fval = atof(yytext); TOK(FLOAT_LIT); }
+(0[xX][0-9a-fA-F]+|{DIGIT}+){ISUF}?  {
+    if (intLiteral(yytext) == LONG_LIT) TOK(LONG_LIT);
+    TOK(INT_LIT);
+}
 
 \"([^\"\\\n]|\\.)*\"  { yylval.sval = unescape(yytext + 1, yyleng - 2); TOK(STRING_LIT); }
 \"([^\"\\\n]|\\.)*    {
@@ -151,14 +178,12 @@ LETTER  [A-Za-z_]
 "!="    { TOK(NE); }
 "&&"    { TOK(AND); }
 "||"    { TOK(OR); }
+ /* x op= e: the token's value is the operator ('L' for <<=, 'R' for >>=) */
+"+="|"-="|"*="|"/="|"%="|"&="|"|="|"^="  { yylval.ival = yytext[0]; TOK(ASSIGN_OP); }
+"<<="   { yylval.ival = 'L'; TOK(ASSIGN_OP); }
+">>="   { yylval.ival = 'R'; TOK(ASSIGN_OP); }
 
-[+\-*/%<>=!(){};:,\[\]]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
-
-"+="|"-="|"*="|"/="|"?"  {
-    /* C++ operators this compiler leaves out to stay small (+= and the ternary ?:) */
-    g_lastLexErrorLine = yylineno;
-    reportError(PH_LEXICAL, yylineno, std::string("'") + yytext + "' is not supported in this language");
-}
+[+\-*/%<>=!(){};:,\[\]&|^~?]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
 
 "."{LETTER}({LETTER}|{DIGIT})*  {
     /* s.length(), s.size(), ...: member functions (string methods) are left out */

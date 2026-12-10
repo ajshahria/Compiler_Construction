@@ -9,6 +9,5 @@ Semantic error [line 9]: invalid assignment: cannot assign to the whole array 't
 Semantic error [line 10]: char array 't' is used whole only in cin >> and cout <<: write t[i] for one character
 Semantic error [line 12]: type mismatch: cannot initialize char 'd' with a value of type float
 Semantic error [line 13]: 'string' is not declared: add #include <string>
-Semantic error [line 13]: arrays of strings are not supported in this language
 Semantic error [line 14]: cannot join two literals with '+': make one of them a string variable
-Compilation failed: 9 semantic error(s).
+Compilation failed: 8 semantic error(s).

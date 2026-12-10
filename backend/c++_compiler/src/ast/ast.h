@@ -14,7 +14,8 @@ enum class NodeKind {
     Binary, Unary, IntLit, FloatLit, BoolLit, Ident,
     Index, Call, Function,     // bonus: a[i], f(x, y), int f(int x) { ... }
     CharLit, StrLit,           // 'A' and "text" (beyond the manual)
-    ForEach                    // for (int x : arr) body (beyond the manual)
+    ForEach,                   // for (int x : arr) body (beyond the manual)
+    Ternary                    // c ? a : b (beyond the manual)
 };
 
 struct Node {
@@ -37,27 +38,41 @@ struct BlockNode : Node {
 // A variable, or (bonus) an array: 'int a[5];' 'int b[] = {1, 2};' (length > 0,
 // initial values in initList; length -1 marks a bad size, reported by semantic analysis).
 // A char array may instead start with a string: 'char s[10] = "hi";' (hasText, text).
+// A 2D array 'int m[2][3]' has cols 3 and is stored row by row: length is the row count
+// until semantic analysis makes it rows * cols. A size may be a const int: lengthName / colsName.
+// Initial values written in rows ({{1, 2}, {3}}) give the number of values of each row in rowSizes.
 struct VarDeclNode : Node {
     Type declType;
     std::string name;
     std::string uname;  // unique TAC name (set by semantic analysis)
     Node* init;         // may be null
     long length;        // arrays: number of elements; 0 for a variable
+    long cols;          // 2D arrays: elements per row; 0 otherwise
+    std::string lengthName, colsName;
     std::vector<Node*> initList;
+    std::vector<long> rowSizes;
+    std::vector<long> initPos;  // where each initial value goes (set by semantic analysis for rows)
     bool hasText;
     std::string text;
+    int size;           // bytes of one element (sizeof): double 8, float 4, ...
+    bool isConst;
     VarDeclNode(Type t, const std::string& n, Node* i, int l)
-        : Node(NodeKind::VarDecl, l), declType(t), name(n), init(i), length(0), hasText(false) {}
+        : Node(NodeKind::VarDecl, l), declType(t), name(n), init(i), length(0), cols(0), hasText(false),
+          size(4), isConst(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
-// x = e, or (bonus) a[i] = e when index is set.
+// x = e, or (bonus) a[i] = e when index is set (m[i][j] = e: index2 too, until semantic
+// analysis turns the two into one element number). x += e is written x = x + e with 'compound'
+// set: like C++, its value is converted to x's type (int x; x += 1.5 truncates).
 struct AssignNode : Node {
     std::string name, uname;
     Node* value;
     Node* index;        // may be null
-    AssignNode(const std::string& n, Node* v, int l, Node* idx = NULL)
-        : Node(NodeKind::Assign, l), name(n), value(v), index(idx) {}
+    Node* index2;       // may be null
+    bool compound;
+    AssignNode(const std::string& n, Node* v, int l, Node* idx = NULL, Node* idx2 = NULL)
+        : Node(NodeKind::Assign, l), name(n), value(v), index(idx), index2(idx2), compound(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
@@ -84,8 +99,9 @@ struct ForEachNode : Node {
     std::string var, array;
     Node* body;
     Node* lowered;      // set by semantic analysis
+    bool isConst;       // for (const int x : arr)
     ForEachNode(Type t, const std::string& v, const std::string& a, Node* b, int l)
-        : Node(NodeKind::ForEach, l), varType(t), var(v), array(a), body(b), lowered(NULL) {}
+        : Node(NodeKind::ForEach, l), varType(t), var(v), array(a), body(b), lowered(NULL), isConst(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
@@ -149,17 +165,29 @@ struct BinaryNode : Node {
     void print(std::ostream& os, int indent) const;
 };
 
+// op: "!", "-", "~", "to_string", "sizeof", a cast "(int)" (castTo: its type), or
+// "++x", "--x", "x++", "x--" on a variable or an element (the operand).
 struct UnaryNode : Node {
-    std::string op;     // "!" or "-"
+    std::string op;
     Node* operand;
+    Type castTo;
+    long long size;     // sizeof: the size in bytes (set by semantic analysis)
     UnaryNode(const std::string& o, Node* e, int l)
-        : Node(NodeKind::Unary, l), op(o), operand(e) {}
+        : Node(NodeKind::Unary, l), op(o), operand(e), castTo(TY_ERROR), size(0) {}
+    void print(std::ostream& os, int indent) const;
+};
+
+// c ? a : b
+struct TernaryNode : Node {
+    Node *cond, *a, *b;
+    TernaryNode(Node* c, Node* x, Node* y, int l) : Node(NodeKind::Ternary, l), cond(c), a(x), b(y) {}
     void print(std::ostream& os, int indent) const;
 };
 
 struct IntLitNode : Node {
-    long value;
-    IntLitNode(long v, int l) : Node(NodeKind::IntLit, l), value(v) {}
+    long long value;
+    bool isLong;        // a long long literal (10000000000 or 5LL)
+    IntLitNode(long long v, int l, bool lng = false) : Node(NodeKind::IntLit, l), value(v), isLong(lng) {}
     void print(std::ostream& os, int indent) const;
 };
 
@@ -194,32 +222,45 @@ struct IdentNode : Node {
     void print(std::ostream& os, int indent) const;
 };
 
-// a[i]  (bonus)
+// a[i]  (bonus); m[i][j] has index2 until semantic analysis makes index i * cols + j
 struct IndexNode : Node {
     std::string name, uname;
     Node* index;
-    IndexNode(const std::string& n, Node* i, int l) : Node(NodeKind::Index, l), name(n), index(i) {}
+    Node* index2;
+    IndexNode(const std::string& n, Node* i, int l, Node* j = NULL)
+        : Node(NodeKind::Index, l), name(n), index(i), index2(j) {}
     void print(std::ostream& os, int indent) const;
 };
 
 // f(a, b)  (bonus) - an expression, or a statement on its own: 'f(a);'
+// label: the function chosen among overloads (set by semantic analysis)
 struct CallNode : Node {
-    std::string name;
+    std::string name, label;
     std::vector<Node*> args;
     CallNode(const std::string& n, int l) : Node(NodeKind::Call, l), name(n) {}
     void print(std::ostream& os, int indent) const;
 };
 
+// kind: PARAM_VALUE (int x), PARAM_ARRAY (int a[], int m[][3]: cols 3) or PARAM_REF (int& x).
+enum { PARAM_VALUE, PARAM_ARRAY, PARAM_REF };
 struct Param {
     Type type;
-    std::string name, uname;
+    std::string name, uname;   // the name may be empty in a prototype: int f(int, int);
     int line;
+    int kind;
+    long cols;
+    std::string colsName;      // int m[][N]: the const int that gives cols
+    int size;
+    bool isConst;
+    Node* defaultValue;        // int f(int x = 1): a literal, or NULL
+    Param() : type(TY_INT), line(0), kind(PARAM_VALUE), cols(0), size(4), isConst(false), defaultValue(NULL) {}
 };
 
-// int f(int a, float b) { ... }  (bonus)
+// int f(int a, float b) { ... }  (bonus). A prototype 'int f(int, float);' has no body.
+// label: the function's name in the TAC (an overload gets f#2, f#3, ...; set by semantic analysis).
 struct FunctionNode : Node {
     Type retType;       // TY_VOID for a void function
-    std::string name;
+    std::string name, label;
     std::vector<Param> params;
     BlockNode* body;
     FunctionNode(Type t, const std::string& n, BlockNode* b, int l)

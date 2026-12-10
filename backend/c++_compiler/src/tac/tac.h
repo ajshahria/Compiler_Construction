@@ -14,9 +14,12 @@ enum class Op {
     Add, Sub, Mul, Div, Mod,
     Lt, Gt, Le, Ge, Eq, Ne,
     And, Or,       // bool operands
+    BitAnd, BitOr, BitXor, Shl, Shr,   // & | ^ << >> on ints
     Not, Neg,      // unary
+    BitNot,        // result = ~a
     ToString,      // result = to_string a   (beyond the manual: a number as text)
     IntToFloat,    // result = (float) a
+    Cast,          // result = (int) a   (to the type ty: int, char or long long; a float is truncated)
     Label,         // label:
     Goto,          // goto label
     IfFalse,       // ifFalse a goto label
@@ -34,6 +37,8 @@ enum class Op {
     Return,        // return a       (a may be None) leave the function
     EndFunc,       // endfunc        end of the function (returns without a value)
     Param,         // param a        pass an argument
+    ParamRef,      // param &result  or  param &result[a]   pass a variable or element by reference
+    ParamArr,      // param result[] pass a whole array (the function uses the caller's array)
     Call,          // result = call f n   (result may be None; label = f, argc = n)
     // beyond the manual: char arrays (a string with ty TY_STRING: result = a + b joins text)
     ReadStr,       // reads result   (cin >> s, s a char array: one word, ended by '\0')
@@ -43,7 +48,7 @@ enum class Op {
 struct Operand {
     enum Kind { None, Var, Temp, IntC, FloatC, BoolC, CharC, StrC } kind;
     std::string name;      // Var / Temp name; StrC: the text
-    long iv;               // IntC value, 0/1 for BoolC, the code for CharC
+    long long iv;          // IntC value (ty TY_LONG for a long long), 0/1 for BoolC, the code for CharC
     double fv;             // FloatC value
     Type ty;
     Operand() : kind(None), iv(0), fv(0), ty(TY_INT) {}
@@ -52,10 +57,10 @@ struct Operand {
     bool isName() const { return kind == Var || kind == Temp; }
     static Operand var(const std::string& n, Type t);
     static Operand temp(const std::string& n, Type t);
-    static Operand intc(long v);
+    static Operand intc(long long v, Type t = TY_INT);
     static Operand floatc(double v);
     static Operand boolc(bool v);
-    static Operand charc(long v);
+    static Operand charc(long long v);
     static Operand strc(const std::string& text);
 };
 
@@ -63,7 +68,7 @@ struct Instr {
     Op op;
     Operand result, a, b;
     Type ty;               // type the operation works on (operand type after conversion)
-    std::string label;     // Label / Goto / IfFalse target; Func / Call: the function
+    std::string label;     // Label / Goto / IfFalse target; Func / Call: the function (its TAC name)
     int argc;              // Call: number of arguments
     Instr() : op(Op::Assign), ty(TY_INT), argc(0) {}
 };
