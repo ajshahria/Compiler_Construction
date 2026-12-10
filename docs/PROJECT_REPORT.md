@@ -595,8 +595,8 @@ Each compiler has a `tests/` folder with the four categories required by section
 ### 12.2 Results
 
 ```sh
-make -C backend/c-compiler test        # 60 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 72  Failed: 0
+make -C backend/c-compiler test        # 61 passed, 0 failed
+make -C backend/c++_compiler test      # Passed: 73  Failed: 0
 make -C backend/javacompiler test      # 62 passed, 0 failed
 ```
 

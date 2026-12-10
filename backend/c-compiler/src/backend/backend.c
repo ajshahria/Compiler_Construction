@@ -114,7 +114,7 @@ typedef enum {
     OP_PARAM,     /* param a   (param a[]: precision 1, the array itself) */
     OP_CALL,      /* result = call label count   (result may be absent)  */
     OP_OUTC,      /* outc a            printf %c                         */
-    OP_OUTSA,     /* outsa a           printf %s of char array a         */
+    OP_OUTSA,     /* outsa a [%-10s]   printf %s of char array a (str: a padded format, or NULL) */
     OP_READS,     /* reads result      one word into char array result   */
     OP_READL,     /* readl result      the rest of the line into a string */
     OP_READC,     /* readc result      one word, keeping its first character (Java next().charAt(0)) */
@@ -400,7 +400,7 @@ static void instr_text(const Instr *in, char *buf, size_t size)
     case OP_STORE:   snprintf(buf, size, "%s[%s] = %s", r, a, b); break;
     case OP_READA:   snprintf(buf, size, "read %s[%s]", r, a); break;
     case OP_OUTC:    snprintf(buf, size, "outc %s", a); break;
-    case OP_OUTSA:   snprintf(buf, size, "outsa %s", a); break;
+    case OP_OUTSA:   snprintf(buf, size, in->str ? "outsa %s %s" : "outsa %s", a, in->str); break;
     case OP_READS:   snprintf(buf, size, "reads %s", r); break;
     case OP_READL:   snprintf(buf, size, "readl %s", r); break;
     case OP_READC:   snprintf(buf, size, "readc %s", r); break;
@@ -609,6 +609,12 @@ static int parse_line(char *line, Instr *in)
         in->op = tok[0][4] == 's' ? OP_READS : tok[0][4] == 'l' ? OP_READL
                : tok[0][4] == 'c' ? OP_READC : OP_READ;
         return parse_operand(tok[1], &in->result) && in->result.kind == OPD_NAME;
+    }
+    if (n == 3 && strcmp(tok[0], "outsa") == 0 && tok[2][0] == '%' && strlen(tok[2]) < 32) {   /* outsa a %10s */
+        in->op = OP_OUTSA;
+        in->str = (char *)xalloc(strlen(tok[2]) + 1);
+        strcpy(in->str, tok[2]);
+        return parse_operand(tok[1], &in->a) && in->a.kind == OPD_NAME;
     }
     if (n == 2 && (strcmp(tok[0], "outc") == 0 || strcmp(tok[0], "outsa") == 0)) {
         in->op = tok[0][3] == 'c' ? OP_OUTC : OP_OUTSA;
@@ -1457,8 +1463,13 @@ char *tac_run(const TacProgram *p, const char **runtime_error)
             continue;
         case OP_OUTSA: {                  /* printf %s: the char array up to its '\0' */
             const Value *chars = arrays[in->a.slot];
-            for (int e = 0; chars != NULL && e < alen[in->a.slot] && chars[e].iv != 0; e++)
-                text_add(&out, "%c", (char)chars[e].iv);
+            char *text = (char *)xalloc((size_t)alen[in->a.slot] + 1);
+            int e = 0;
+            for (; chars != NULL && e < alen[in->a.slot] && chars[e].iv != 0; e++)
+                text[e] = (char)chars[e].iv;
+            text[e] = '\0';
+            text_add(&out, in->str != NULL ? in->str : "%s", text);   /* %10s pads it */
+            free(text);
             continue;
         }
         case OP_READS: {                  /* scanf %s: one word, then '\0' */

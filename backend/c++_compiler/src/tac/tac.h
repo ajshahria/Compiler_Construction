@@ -44,7 +44,8 @@ enum class Op {
     ReadStr,       // reads result   (cin >> s, s a char array: one word, ended by '\0')
     OutArr,        // outsa a        (cout << s, s a char array: up to its '\0')
     // the library: result = sqrt a, abs a, max a b, min a b; s.length(): result = len s; s[i]: result = s[i]
-    Sqrt, Abs, Max, Min, StrLen, CharAt
+    Sqrt, Abs, Max, Min, StrLen, CharAt,
+    SetChar        // result[a] = b  (s[i] = c: one character of string result)
 };
 
 struct Operand {

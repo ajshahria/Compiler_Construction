@@ -826,6 +826,20 @@ static void checkAssign(AssignNode* a) {
     }
     Type vt = checkExpr(a->value);
     Symbol* s;
+    Symbol* str = a->index && !a->index2 ? table->lookup(a->name) : NULL;
+    if (str && !str->isFunction && !isArray(str) && str->type == TY_STRING) {   // s[i] = c
+        checkIndex(a->index, a->name);
+        if (self) self->index = a->index;
+        a->uname = str->uname;
+        a->type = TY_CHAR;
+        a->text = true;
+        if (str->isConst)
+            err(a->line, "invalid assignment: '" + a->name + "' is const and cannot be changed");
+        else if (vt != TY_ERROR && !fits(TY_CHAR, vt, a->compound))
+            err(a->line, std::string("invalid assignment: cannot assign ") + typeName(vt) +
+                " to a character of string '" + a->name + "'");
+        return;
+    }
     if (a->index) {             // a[i] = e
         s = checkElement(a->name, a->index, a->index2, a->line);
         if (!s) return;

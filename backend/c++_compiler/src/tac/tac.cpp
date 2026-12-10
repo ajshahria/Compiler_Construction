@@ -148,9 +148,9 @@ public:
         if (v->kind == NodeKind::Index) {
             IndexNode* x = static_cast<IndexNode*>(v);
             index = expr(x->index);
-            var = Operand::var(x->uname, ty);
+            var = Operand::var(x->uname, x->text ? TY_STRING : ty);
             now = newTemp(ty);
-            Instr ld; ld.op = Op::Load; ld.result = now; ld.a = var; ld.b = index; ld.ty = ty; emit(ld);
+            Instr ld; ld.op = x->text ? Op::CharAt : Op::Load; ld.result = now; ld.a = var; ld.b = index; ld.ty = ty; emit(ld);
         } else {
             var = Operand::var(static_cast<IdentNode*>(v)->uname, ty);
             now = var;
@@ -164,7 +164,8 @@ public:
         add.ty = ty == TY_FLOAT ? TY_FLOAT : intResult(ty, TY_INT);
         emit(add);
         if (v->kind == NodeKind::Index) {
-            Instr st; st.op = Op::Store; st.result = var; st.a = index; st.b = next; st.ty = ty; emit(st);
+            Instr st; st.op = static_cast<IndexNode*>(v)->text ? Op::SetChar : Op::Store;
+            st.result = var; st.a = index; st.b = next; st.ty = ty; emit(st);
         } else {
             emitAssign(var, next);
         }
@@ -303,7 +304,8 @@ public:
                     indexes[a->index] = i;          // a[i] += e reads a[i] with the same index
                     Operand v = convertTo(expr(a->value), a->type);
                     indexes.erase(a->index);
-                    Instr in; in.op = Op::Store; in.result = Operand::var(a->uname, a->type);
+                    Instr in; in.op = a->text ? Op::SetChar : Op::Store;
+                    in.result = Operand::var(a->uname, a->text ? TY_STRING : a->type);
                     in.a = i; in.b = v; in.ty = a->type;
                     emit(in);
                     break;
@@ -585,7 +587,8 @@ std::string instrStr(const Instr& i) {
         case Op::OutNl:      ss << "outnl"; break;
         case Op::Read:       ss << "read " << operandStr(i.result); break;
         case Op::Load:       ss << operandStr(i.result) << " = " << operandStr(i.a) << "[" << operandStr(i.b) << "]"; break;
-        case Op::Store:      ss << operandStr(i.result) << "[" << operandStr(i.a) << "] = " << operandStr(i.b); break;
+        case Op::Store:
+        case Op::SetChar:    ss << operandStr(i.result) << "[" << operandStr(i.a) << "] = " << operandStr(i.b); break;
         case Op::ReadElem:   ss << "read " << operandStr(i.result) << "[" << operandStr(i.a) << "]"; break;
         case Op::ReadStr:    ss << "reads " << operandStr(i.result); break;
         case Op::OutArr:     ss << "outsa " << operandStr(i.a); break;

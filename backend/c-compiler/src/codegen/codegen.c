@@ -399,7 +399,9 @@ static void gen_printf(Stmt *s)
             text_length = 0;
         }
         char *address = gen_expr(args->items[next_arg++]);   /* %s: the char array's name */
-        if (piece.flags || piece.width >= 0 || strchr("xXoeE", piece.conversion) != NULL)
+        if (piece.conversion == 's' && (piece.flags || piece.width >= 0))
+            emit("outsa %s %.*s\n", address, (int)piece.length, piece.text);   /* %10s %-10s */
+        else if (piece.flags || piece.width >= 0 || strchr("xXoeE", piece.conversion) != NULL)
             emit("outfmt %s %.*s\n", address, (int)piece.length, piece.text);   /* %-5d %x %8.2f ... */
         else if (piece.conversion == 'f')
             emit("outf %s %d\n", address, piece.precision < 0 ? 6 : piece.precision);

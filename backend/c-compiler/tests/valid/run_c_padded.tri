@@ -1,0 +1,14 @@
+// flags: --run
+// input: Ada Paris
+// printf %10s and %-10s pad a char array (output identical to gcc).
+#include <stdio.h>
+
+int main() {
+    char name[20], city[20];
+    scanf("%19s %19s", name, city);
+    printf("[%10s] [%-10s] [%s]\n", name, city, name);
+    char item[] = "Item";
+    printf("%-8s|%5d|\n", item, 42);
+    printf("%-8s|%5d|\n", name, 7);
+    return 0;
+}

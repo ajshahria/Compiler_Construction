@@ -297,12 +297,18 @@ private:
                 break;
             }
             case Op::StrLen: set(in.result, makeInt((long long)get(in.a).s.size())); break;
+            case Op::SetChar:
             case Op::CharAt: {
-                Val s = get(in.a);
-                long long k = get(in.b).i;
+                Val s = get(in.op == Op::SetChar ? in.result : in.a);
+                long long k = get(in.op == Op::SetChar ? in.a : in.b).i;
                 if (k < 0 || k >= (long long)s.s.size())
                     fail("string index " + std::to_string(k) + " is out of range (the string has " +
                          std::to_string(s.s.size()) + " characters)");
+                if (in.op == Op::SetChar) {          // s[i] = c
+                    s.s[k] = (char)convert(get(in.b), TY_CHAR).i;
+                    set(in.result, s);
+                    break;
+                }
                 set(in.result, makeChar((unsigned char)s.s[k]));
                 break;
             }

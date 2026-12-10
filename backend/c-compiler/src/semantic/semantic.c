@@ -674,15 +674,11 @@ static void check_printf(Stmt *s)
     FormatPiece piece;
     int result;
     while ((result = format_next(format, &pos, &piece)) != 0) {
-        int padded_text = result > 0 && piece.conversion == 's' && (piece.width >= 0 || piece.flags);
-        if (result < 0 || padded_text) {
+        if (result < 0) {
             if (piece.conversion == 0)
                 semantic_error(s->line, "printf format ends with an incomplete conversion '%%'");
-            else if (padded_text)
-                semantic_error(s->line, "unsupported conversion '%.*s' in printf format (a width on %%s is not supported)",
-                               (int)piece.length, piece.text);
             else
-                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%u, %%x, %%o, %%c, %%s, %%f, %%e, %%g, %%.Nf, %%5d, %%-5d, %%05d, %%8.2f, %%lld, %%lf or %%%%)",
+                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%u, %%x, %%o, %%c, %%s, %%f, %%e, %%g, %%.Nf, %%5d, %%-5d, %%05d, %%8.2f, %%10s, %%lld, %%lf or %%%%)",
                                piece.precision >= 0 ? "." : "", piece.conversion);
             free(arrays);
             return;

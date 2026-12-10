@@ -49,7 +49,7 @@ if (flag == true) { print y; } else { print x; }
 | Output | `printf("x = %d, y = %.2f\n", x, y);` | `%d %i` (int, bool), `%f %.Nf %g` (float), `%%`, and the escapes `\n \t \r \0 \\ \" \'`. Each conversion is type-checked against its argument. |
 | Input | `scanf("%d %f", &a, &b);` | `%d %i` read into an `int` or `bool`, `%f %g` into a `float`. Only conversions and spaces may appear in the format. |
 | `char` and strings (beyond the manual) | `char c = 'A';`, `scanf(" %c", &c);`, `printf("%c", c);`, `char name[50];`, `char s[] = "hi";`, `scanf("%49s", name);`, `printf("Hello, %s!\n", name);`, `name[0]` | A char is a small integer: `c + 1` is an `int`, and char and int assign to each other. A string initializer must fit its array with its `'\0'`. `%s` takes a char array without `&` (a width such as `%49s` is allowed); `--run` reports input that does not fit. String functions (`strlen`, ...) are not supported, and `--asm` supports `char` but not strings. |
-| Library and printf formats | `abs(x)` (`<stdlib.h>`), `fabs(x)`, `sqrt(x)` (`<math.h>`), `printf("%5d %-5d %05d %+d %8.2f %x %X %o %#x %e %3c", ...)` | The function needs its header. `abs` of a `double` is taken after it becomes an `int`, as in C. printf accepts the flags `- + 0 #`, a width, and `%x %X %o %e %E`; a width on `%s` is not supported. scanf still takes only `%Ns` widths. |
+| Library and printf formats | `abs(x)` (`<stdlib.h>`), `fabs(x)`, `sqrt(x)` (`<math.h>`), `printf("%5d %-5d %05d %+d %8.2f %x %X %o %#x %e %3c %10s %-10s", ...)` | The function needs its header. `abs` of a `double` is taken after it becomes an `int`, as in C. printf accepts the flags `- + 0 #`, a width, and `%x %X %o %e %E`; `%10s` / `%-10s` pad a char array. scanf still takes only `%Ns` widths. |
 
 Comments (`//` and `/* */`) and whitespace are discarded everywhere. Files can use any extension; the compiler's own tests use `.tri` and the web editor uses `.c`.
 
@@ -235,7 +235,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 60 tests
+make test                          # build, then run all 61 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -248,4 +248,4 @@ Each `tests/<category>/<name>.tri` is paired with `<name>.expected`. Its first l
 | `syntax/` | 4 | bad_for_loop, missing_parenthesis, missing_semicolon, multiple_errors |
 | `semantic/` | 17 | array_function_errors, c_char_string_errors, c_everyday_errors, c_main_errors, c_printf_errors, c_return_outside_main, invalid_assignment, invalid_expression, loop_switch_errors, multi_declaration_errors, multiple_errors, non_bool_condition, redeclaration, scanf_errors, scope_violation, type_mismatch, undeclared |
 
-Current result: **60 passed, 0 failed**.
+Current result: **61 passed, 0 failed**.
