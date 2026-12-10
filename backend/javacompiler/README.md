@@ -24,7 +24,8 @@ source file
 | Feature | Example | Notes |
 |---|---|---|
 | Class wrapper | `class Main { public static void main(String[] args) { ... } }` (or `public class`) | `--strict` makes the wrapper compulsory. |
-| Methods | `static int add(int a, int b) { return a + b; }`, `static void show(float v) { ... }` | In the class next to `main`, or among the statements in the bare form. Recursion works. A method sees its parameters and its own variables (Java has no global variables). Each argument must fit its parameter; a non-void method must end with a `return` ("missing return statement"). Array parameters are not supported. |
+| Methods | `static int add(int a, int b) { return a + b; }`, `static void show(float v) { ... }` | In the class next to `main`, or among the statements in the bare form. Recursion works. A method sees its parameters, its own variables and the class's `static` fields. Each argument must fit its parameter; a non-void method must end with a `return` ("missing return statement"). An array parameter (`int[] a`, `int a[]`, `int[][] m`) takes a whole array, and `a.length` works inside the method. |
+| Everyday Java | `int a = 1, b;`, `x = y = 0;`, `x += 2` (also `-= *= /= %= &= |= ^= <<= >>=`), `a[i++]`, `++i;`, `c ? a : b`, `(int) d`, `final int N = 5;`, `long n = 100L;`, `double d = 1e3;`, `2.5f`, `0x1F`, `1_000`, `& | ^ ~ << >>`, `for (i = 0, j = n; i < j; i++, j--)`, `int[][] m = new int[2][3];`, `m[i][j]`, `m[i].length`, `String[] names = {"a", "b"};`, `int a[] = {1, 2};`, `static int count = 0;`, `System.out.println();` | `double` is a `float` (computed in double precision by `--run`). `long` is 64-bit and not supported by `--asm`. `x += 1.5` on an `int` converts back, as in Java. Array sizes are constants (a literal or a `final int`); 2D arrays must be rectangular. |
 | Arrays | `int[] a = new int[5];`, `int[] b = {1, 2, 3};`, `a[i] = 3;`, `a[i]++`, `a.length`, `a[i] = sc.nextInt();` | One dimension; the size in `new int[n]` must be an integer literal. `--run` reports an index out of bounds. |
 | Types | `int`, `float`, `boolean` (`bool` also works), and `char`, `String` (see below) | An `int` value may be stored in a `float` variable; every other mix is an error, except the char rules below. |
 | Output | `System.out.println(x);`, `System.out.print(x);` | `print x;` also works. `System.out.print` prints without a newline. |
@@ -32,7 +33,7 @@ source file
 | Operators | `i++`, `i--` | |
 | Imports | `import java.util.Scanner;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
 | Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`), `nextBoolean`, and for text `next()` (one word), `nextLine()` (the rest of the line) and `next().charAt(0)` (one char). `sc.close();` is accepted and does nothing. A read must be the whole right side of `=`, and its type must match the variable. |
-| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. `String.valueOf(x)` turns any value into a `String` (`String.valueOf(5) + "3"` is `"53"`), and `Integer.toString(n)` turns an `int` into one (a char gives its code: `Integer.toString('3')` is `"51"`). String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as are `s.length()` and `String[]` arrays. `--asm` does not support strings. |
+| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. `String.valueOf(x)` turns any value into a `String` (`String.valueOf(5) + "3"` is `"53"`), and `Integer.toString(n)` turns an `int` into one (a char gives its code: `Integer.toString('3')` is `"51"`). String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as is `s.length()`. `--asm` does not support strings. |
 | Java rule | `int total; total = total + 1;` | A variable must be given a value before it is used ("might not have been initialized"). |
 
 The full grammar of the core language (BNF, precedence table, dangling-else rule, lexical rules and error recovery) is in [`docs/language-grammar.md`](docs/language-grammar.md).
@@ -136,7 +137,7 @@ line 6: lexical error: invalid identifier (cannot start with a digit) '2count'
 line 7: lexical error: invalid character '$'
 line 3: lexical error: unknown package 'com.example.Tools' (only java.* and javax.* standard imports are supported)
 
-line 5: syntax error: unexpected PRINTLN on line 6 (missing ';' at the end of line 5?)
+line 5: syntax error: unexpected PRINTLN, expecting ';' on line 6 (missing ';' at the end of line 5?)
 line 7: syntax error: unexpected ';'
 
 line 5: semantic error: redeclaration of 'x' (already declared at line 4 in this scope)
@@ -195,7 +196,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 57 tests
+make test                          # build, then run all 60 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -208,4 +209,4 @@ Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first 
 | `syntax/` | 5 | missing_class, missing_main, missing_parenthesis, missing_semicolon, multiple_errors |
 | `semantic/` | 15 | array_method_errors, break_outside_loop, close_errors, enhanced_for_errors, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, string_errors, to_text_errors, type_mismatch, undeclared, uninitialized |
 
-Current result: **57 passed, 0 failed**.
+Current result: **60 passed, 0 failed**.

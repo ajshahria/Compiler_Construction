@@ -597,7 +597,7 @@ Each compiler has a `tests/` folder with the four categories required by section
 ```sh
 make -C backend/c-compiler test        # 58 passed, 0 failed
 make -C backend/c++_compiler test      # Passed: 59  Failed: 0
-make -C backend/javacompiler test      # 51 passed, 0 failed
+make -C backend/javacompiler test      # 60 passed, 0 failed
 ```
 
 All 163 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.

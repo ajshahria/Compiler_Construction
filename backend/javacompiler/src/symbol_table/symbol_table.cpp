@@ -50,6 +50,17 @@ void SymbolTable::setInitialized(const std::string& name) {
     }
 }
 
+void SymbolTable::setConstant(const std::string& name, long long value) {
+    for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
+        auto found = scope->symbols.find(name);
+        if (found != scope->symbols.end()) {
+            found->second.hasValue = true;
+            found->second.value = value;
+            return;
+        }
+    }
+}
+
 void SymbolTable::mergeInitialization(const SymbolTable& left, const SymbolTable& right) {
     for (std::size_t i = 0; i < scopes.size(); ++i) {
         for (auto& entry : scopes[i].symbols) {

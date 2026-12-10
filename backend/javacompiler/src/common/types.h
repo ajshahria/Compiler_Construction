@@ -7,7 +7,7 @@
 
 /* Error marks an expression whose type could not be determined, so one
  * mistake does not cause a chain of follow-on errors. */
-enum class Type { Int, Float, Bool, Char, String, Void, Error };   // Void: methods only
+enum class Type { Int, Float, Bool, Char, String, Void, Error, Long };   // Void: methods only; Long: 64-bit
 
 inline std::string typeName(Type t) {
     switch (t) {
@@ -18,6 +18,7 @@ inline std::string typeName(Type t) {
     case Type::String: return "String";
     case Type::Void:  return "void";
     case Type::Error: return "error";
+    case Type::Long:  return "long";
     }
     return "unknown";
 }

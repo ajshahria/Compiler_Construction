@@ -65,23 +65,30 @@ const char* tokenCategory(int token) {
     case IDENT:         return "IDENTIFIER";
     case INT_LITERAL:   return "INT_LITERAL";
     case FLOAT_LITERAL: return "FLOAT_LITERAL";
+    case LONG_LITERAL:  return "LONG_LITERAL";
     case TRUE: case FALSE: return "BOOL_LITERAL";
-    case INT: case FLOAT: case BOOLEAN:
+    case INT: case FLOAT: case BOOLEAN: case LONG: case DOUBLE: case FINAL: case PRIVATE:
     case IF: case ELSE: case WHILE: case FOR: case DO: case SWITCH: case CASE:
     case DEFAULT: case BREAK: case CONTINUE: case RETURN: case PRINT: case PRINTLN: case PRINT_OUT:
     case CLASS: case PUBLIC: case STATIC: case VOID: case MAIN: case STRING:
     case SCANNER: case NEW: case SYSTEM_IN:
         return "KEYWORD";
     case SCANNER_READ: case SCANNER_CLOSE: return "METHOD_CALL";
-    case LENGTH:        return "ARRAY_LENGTH";
+    case LENGTH: case DOT_LENGTH: return "ARRAY_LENGTH";
     case EQ: case NE: case LE: case GE: return "RELATIONAL_OP";
     case AND: case OR:                  return "LOGICAL_OP";
     case INC: case DEC:                 return "INCREMENT_OP";
+    case SHL: case SHR:                 return "BITWISE_OP";
+    case ADD_ASSIGN: case SUB_ASSIGN: case MUL_ASSIGN: case DIV_ASSIGN: case MOD_ASSIGN:
+    case AND_ASSIGN: case OR_ASSIGN: case XOR_ASSIGN: case SHL_ASSIGN: case SHR_ASSIGN:
+                                        return "ASSIGN";
     }
     switch (token) {
     case '+': case '-': case '*': case '/': case '%': return "ARITHMETIC_OP";
     case '<': case '>':                               return "RELATIONAL_OP";
     case '!':                                         return "LOGICAL_OP";
+    case '&': case '|': case '^': case '~':           return "BITWISE_OP";
+    case '?':                                         return "TERNARY_OP";
     case '=':                                         return "ASSIGN";
     }
     return "DELIMITER";
@@ -109,7 +116,8 @@ int backEnd(const std::string& tac, Mode mode, std::ostream& out) {
         TacVar v;
         v.name = d.tacName.c_str();
         v.type = d.type == Type::Float ? TAC_FLOAT : d.type == Type::Bool ? TAC_BOOL
-               : d.type == Type::Char ? TAC_CHAR : d.type == Type::String ? TAC_STRING : TAC_INT;
+               : d.type == Type::Char ? TAC_CHAR : d.type == Type::String ? TAC_STRING
+               : d.type == Type::Long ? TAC_LONG : TAC_INT;
         v.length = d.length;
         v.is_function = d.isFunction;
         v.function = d.function.empty() ? nullptr : d.function.c_str();

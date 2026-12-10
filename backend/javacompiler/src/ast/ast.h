@@ -57,6 +57,14 @@ struct Node {
     std::vector<Node*> children;
     std::string tacName;   // for id/decl/assign/inc/dec: unique name chosen by the semantic analyzer
     std::string type;      // method: return type (int, float, boolean or void)
+    std::string cast;      // set by the semantic analyzer: convert the value to this TAC type (int, float, bool, char, long)
+};
+
+/* A declaration's type in the parser: int, int[] or int[][] (dims), maybe final. */
+struct Spec {
+    const char* type;
+    int dims;
+    int isFinal;
 };
 
 Node* makeNode(const char* kind, const char* text, int line,
