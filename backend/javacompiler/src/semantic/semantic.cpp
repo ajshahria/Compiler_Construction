@@ -22,24 +22,35 @@
  *     type, and a non-void method cannot end without a return (Java's
  *     "missing return statement"); main returns nothing. A method sees only
  *     its parameters, its own variables and the other methods (Java has no
- *     global variables). Array parameters are not supported.
+ *     global variables, but static fields of the class are seen by every
+ *     method). An array parameter (int[] a, int[][] m) takes an array of the
+ *     same element type and dimensions, passed whole; its length (and a 2D
+ *     array's row length) is passed along as a hidden argument, a.length.
+ *   - everyday Java: final variables cannot change once they have a value;
+ *     x op= e is valid when x op e is (the result is converted back to x's
+ *     type, as in Java); ++ / -- inside expressions; c ? a : b; casts between
+ *     numbers; bitwise & | ^ on integers or booleans, ~ << >> on integers;
+ *     long (64-bit) and double (a float); 2D arrays, stored row by row
+ *     (m[i][j] is element i * cols + j), whose rows must have one length;
+ *     array sizes are constants: a literal or a final int
  *
  *   - char and String (bonus): sc.next() and sc.nextLine() read a String,
  *     sc.next().charAt(0) a char; == on strings is rejected (Java compares
- *     strings with .equals(), which this language does not have); no
- *     String[] arrays
+ *     strings with .equals(), which this language does not have)
  *
  * Typing rules (a char counts as a number: its code):
  *   +            a String on either side -> String (the other side as text)
- *   + - * /      numeric operands; int if both are int or char, otherwise float
+ *   + - * /      numeric operands; float if either is, else long if either is, else int
  *   %            numeric operands; same result rule
  *   < > <= >=    numeric operands -> boolean
  *   == !=        two numbers, two booleans or two chars -> boolean
  *   && || !      boolean operands -> boolean
  *   unary -      numeric -> same type (a char gives an int)
- *   An int or char value may be stored in a float variable and a char in an
- *   int (widening); an int literal may be stored in a char; every other
- *   combination must match exactly.
+ *   & | ^        two integers (as for +) or two booleans; << >> ~ integers
+ *   c ? a : b    a boolean condition; two numbers (as for +) or one type
+ *   An int, char or long value may be stored in a float variable, a char in
+ *   an int, an int or char in a long (widening); an int literal may be stored
+ *   in a char; every other combination must match exactly (a cast converts).
  */
 #include "semantic/semantic.h"
 #include "imports/imports.h"
@@ -76,6 +87,9 @@ struct SymbolRecord {
     bool isFunction;             // methods
     std::vector<Type> params;    // methods: parameter types
     std::string function;        // the method whose local this is ("" in main)
+    std::vector<int> paramDims = {};   // methods: 1 / 2 for an array parameter
+    int dims = 0;                // arrays: 1 or 2
+    int cols = 0;                // 2D arrays: the length of a row
 };
 std::vector<SymbolRecord> history;
 
@@ -93,11 +107,25 @@ void semanticError(int line, const std::string& message) {
     ++errorCount;
 }
 
-bool isNumeric(Type t) { return t == Type::Int || t == Type::Float || t == Type::Char; }
+bool isIntegral(Type t) { return t == Type::Int || t == Type::Char || t == Type::Long; }
+bool isNumeric(Type t) { return isIntegral(t) || t == Type::Float; }
 
 bool isAssignable(Type target, Type value) {
-    return target == value || (target == Type::Float && (value == Type::Int || value == Type::Char)) ||
-           (target == Type::Int && value == Type::Char);
+    return target == value || (target == Type::Float && isIntegral(value)) ||
+           (target == Type::Int && value == Type::Char) ||
+           (target == Type::Long && (value == Type::Int || value == Type::Char));
+}
+
+/* The type of a + b on two numbers. */
+Type promote(Type left, Type right) {
+    return left == Type::Float || right == Type::Float ? Type::Float
+         : left == Type::Long || right == Type::Long ? Type::Long : Type::Int;
+}
+
+/* The TAC's name of a type, for a conversion t = (int) x. */
+std::string tacType(Type t) {
+    return t == Type::Float ? "float" : t == Type::Bool ? "bool" : t == Type::Char ? "char"
+         : t == Type::Long ? "long" : "int";
 }
 
 /* isAssignable, plus Java's narrowing of an int constant: char c = 65; */
@@ -112,7 +140,8 @@ std::string withArticle(Type t) {
 
 Type declaredType(const std::string& name) {
     if (name == "int") return Type::Int;
-    if (name == "float") return Type::Float;
+    if (name == "long") return Type::Long;
+    if (name == "float" || name == "double") return Type::Float;
     if (name == "char") return Type::Char;
     if (name == "String") return Type::String;
     if (name == "void") return Type::Void;
@@ -123,6 +152,7 @@ Type literalType(const std::string& text) {
     if (text == "true" || text == "false") return Type::Bool;
     if (text[0] == '"') return Type::String;
     if (text[0] == '\'') return Type::Char;
+    if (text.back() == 'L') return Type::Long;
     return text.find_first_of(".eE") != std::string::npos ? Type::Float : Type::Int;
 }
 
@@ -151,7 +181,7 @@ const SymbolInfo* useVariable(Node* node) {
                                   node->text + "(...))");
         return nullptr;
     }
-    if (info->length > 0) {
+    if (info->length != 0) {
         semanticError(node->line, "invalid expression: array '" + node->text + "' used without an index (write " +
                                   node->text + "[i])");
         return nullptr;
@@ -180,51 +210,100 @@ const SymbolInfo* useArray(Node* node) {
 }
 
 Type checkExpr(Node* n);
+Type checkArrayArgument(Node* arg, Type element, int dims, std::size_t i, const std::string& method);
+Type checkTernary(Node* n);
+Type checkCast(Node* n);
+Type checkIncDec(Node* n);
 
-/* The index of a[i] must be an int. */
-void checkIndex(Node* index, const std::string& array) {
+/* The index of a[i] must be an int (or a char). Returns false after an error. */
+bool checkIndex(Node* index, const std::string& array) {
     Type t = checkExpr(index);
-    if (t != Type::Error && t != Type::Int)
+    if (t != Type::Error && t != Type::Int && t != Type::Char)
         semanticError(index->line, "type mismatch: index of array '" + array + "' must be an int, got " + typeName(t));
+    return t == Type::Int || t == Type::Char;
 }
 
-Type checkBinary(Node* n) {
-    Type left = checkExpr(n->children.at(0));
-    Type right = checkExpr(n->children.at(1));
-    if (left == Type::Error || right == Type::Error) return Type::Error;
+/* The indexes of a[i] or m[i][j] (children `first` and `second` of n, the
+ * second one optional): one per dimension. m[i][j] becomes the element
+ * i * cols + j of the row-by-row array, and the second index is removed;
+ * the length of a row of a 2D parameter is its hidden argument m.cols.
+ * Returns false after an error. */
+bool flattenIndex(Node* n, const SymbolInfo* info, std::size_t first, std::size_t second) {
+    bool two = n->children.size() > second;
+    int dims = info->dims ? info->dims : 1;
+    if (dims == 2 && !two) {
+        semanticError(n->line, "invalid expression: 2D array '" + n->text + "' needs two indexes (write " +
+                               n->text + "[i][j])");
+        return false;
+    }
+    if (dims == 1 && two) {
+        semanticError(n->line, "invalid expression: '" + n->text + "' is a one-dimensional array and takes one index");
+        return false;
+    }
+    if (!two) return true;
+    int l = n->line;
+    Node* cols = info->cols > 0 ? makeNode("literal", std::to_string(info->cols).c_str(), l)
+                                : makeNode("id", (n->text + ".cols").c_str(), l);
+    Node* j = n->children[second];
+    n->children.erase(n->children.begin() + second);
+    n->children[first] = makeNode("binary", "+", l, makeNode("binary", "*", l, n->children[first], cols), j);
+    checkExpr(n->children[first]);       // the indexes were valid: this only types the new nodes
+    return true;
+}
 
-    const std::string& op = n->text;
+/* The type of `left op right`, or Type::Error after reporting it. n (may be
+ * null) gets the conversion & | ^ of two booleans needs. */
+Type binaryType(const std::string& op, Type left, Type right, int line, Node* n) {
     const std::string operands = typeName(left) + " and " + typeName(right);
-
     if (op == "&&" || op == "||") {
         if (left == Type::Bool && right == Type::Bool) return Type::Bool;
-        semanticError(n->line, "invalid expression: logical operator '" + op +
-                               "' needs boolean operands, got " + operands);
+        semanticError(line, "invalid expression: logical operator '" + op +
+                            "' needs boolean operands, got " + operands);
         return Type::Error;
     }
     if (op == "+" && (left == Type::String || right == Type::String)) {
         if (left != Type::Void && right != Type::Void) return Type::String;   // joined as text
     }
     if ((op == "==" || op == "!=") && (left == Type::String || right == Type::String)) {
-        semanticError(n->line, "invalid expression: '" + op + "' on a String compares references; compare strings "
-                               "with .equals() (not supported in this language)");
+        semanticError(line, "invalid expression: '" + op + "' on a String compares references; compare strings "
+                            "with .equals() (not supported in this language)");
         return Type::Error;
     }
     if (op == "==" || op == "!=") {
         if (left == right || (isNumeric(left) && isNumeric(right))) return Type::Bool;
-        semanticError(n->line, "invalid expression: cannot compare " + operands + " using '" + op + "'");
+        semanticError(line, "invalid expression: cannot compare " + operands + " using '" + op + "'");
         return Type::Error;
     }
     if (op == "<" || op == ">" || op == "<=" || op == ">=") {
         if (isNumeric(left) && isNumeric(right)) return Type::Bool;
-        semanticError(n->line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
+        semanticError(line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
+        return Type::Error;
+    }
+    if (op == "&" || op == "|" || op == "^") {
+        if (left == Type::Bool && right == Type::Bool) {
+            if (n) n->cast = "bool";
+            return Type::Bool;
+        }
+        if (isIntegral(left) && isIntegral(right)) return promote(left, right);
+        semanticError(line, "invalid expression: operator '" + op + "' needs integer or boolean operands, got " + operands);
+        return Type::Error;
+    }
+    if (op == "<<" || op == ">>") {
+        if (isIntegral(left) && isIntegral(right)) return left == Type::Long ? Type::Long : Type::Int;
+        semanticError(line, "invalid expression: operator '" + op + "' needs integer operands, got " + operands);
         return Type::Error;
     }
     // + - * / %  (a char counts as an int)
-    if (isNumeric(left) && isNumeric(right))
-        return (left == Type::Float || right == Type::Float) ? Type::Float : Type::Int;
-    semanticError(n->line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
+    if (isNumeric(left) && isNumeric(right)) return promote(left, right);
+    semanticError(line, "invalid expression: operator '" + op + "' needs numeric operands, got " + operands);
     return Type::Error;
+}
+
+Type checkBinary(Node* n) {
+    Type left = checkExpr(n->children.at(0));
+    Type right = checkExpr(n->children.at(1));
+    if (left == Type::Error || right == Type::Error) return Type::Error;
+    return binaryType(n->text, left, right, n->line, n);
 }
 
 Type checkUnary(Node* n) {
@@ -233,6 +312,11 @@ Type checkUnary(Node* n) {
     if (n->text == "!") {
         if (operand == Type::Bool) return Type::Bool;
         semanticError(n->line, "invalid expression: operator '!' needs a boolean operand, got " + typeName(operand));
+        return Type::Error;
+    }
+    if (n->text == "~") {
+        if (isIntegral(operand)) return operand == Type::Long ? Type::Long : Type::Int;
+        semanticError(n->line, "invalid expression: operator '~' needs an integer operand, got " + typeName(operand));
         return Type::Error;
     }
     if (isNumeric(operand)) return operand == Type::Char ? Type::Int : operand;
@@ -255,12 +339,56 @@ Type checkToText(Node* n) {
     return Type::String;
 }
 
+/* Math.sqrt/abs/max/min, Integer.parseInt, Double.parseDouble, s.length()
+ * and s.charAt(i). tacName becomes the TAC's function (t = max a b) or,
+ * for a parse, its cast (t = (int) s). */
+Type checkBuiltin(Node* n) {
+    const std::string& name = n->text;
+    bool twoArgs = name == "Math.max" || name == "Math.min" || name == "charAt";
+    std::string shown = name == "length" || name == "charAt" ? "String." + name : name;
+    if (n->children.size() != (twoArgs ? 2u : 1u)) {
+        semanticError(n->line, "invalid call: " + shown + " takes " + (twoArgs ? "2 arguments" : "1 argument"));
+        return Type::Error;
+    }
+    std::vector<Type> args;
+    for (Node* child : n->children) args.push_back(checkExpr(child));
+    for (Type t : args) if (t == Type::Error) return Type::Error;
+    bool text = name == "length" || name == "charAt" || name == "Integer.parseInt" || name == "Double.parseDouble";
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        bool wantsText = text && i == 0;
+        bool ok = wantsText ? args[i] == Type::String
+                : name == "charAt" ? args[i] == Type::Int || args[i] == Type::Char
+                : args[i] != Type::String && args[i] != Type::Bool;
+        if (!ok) {
+            semanticError(n->line, "invalid call: " + shown + " needs " +
+                                   (wantsText ? std::string("a String") : name == "charAt" ? "an int index" : "a number") +
+                                   ", got " + withArticle(args[i]));
+            return Type::Error;
+        }
+    }
+    if (name == "Integer.parseInt")   { n->tacName = "(int)";   return Type::Int; }
+    if (name == "Double.parseDouble") { n->tacName = "(float)"; return Type::Float; }
+    if (name == "length")             { n->tacName = "len";     return Type::Int; }
+    if (name == "charAt")             { n->tacName = "charAt";  return Type::Char; }
+    n->tacName = name.substr(5);           // Math.max -> max
+    if (name == "Math.sqrt") return Type::Float;
+    if (name == "Math.abs")  return args[0] == Type::Char ? Type::Int : args[0];
+    return promote(args[0], args[1]);
+}
+
 /* f(a, b): one argument of a fitting type per parameter. Returns the
  * method's return type (Type::Void for a void method). */
 Type checkCall(Node* n) {
-    std::vector<Type> args;
-    for (Node* arg : n->children) args.push_back(checkExpr(arg));
     const SymbolInfo* info = symbols.lookup(n->text);
+    bool isMethod = info && info->isFunction;
+    std::vector<Type> args;
+    std::vector<bool> arrays;
+    for (std::size_t i = 0; i < n->children.size(); ++i) {
+        bool array = isMethod && i < info->paramDims.size() && info->paramDims[i] > 0;
+        arrays.push_back(array);
+        args.push_back(array ? checkArrayArgument(n->children[i], info->params[i], info->paramDims[i], i, n->text)
+                             : checkExpr(n->children[i]));
+    }
     if (!info) {
         semanticError(n->line, "undeclared method '" + n->text + "'");
         return Type::Error;
@@ -277,11 +405,161 @@ Type checkCall(Node* n) {
     }
     for (std::size_t i = 0; i < n->children.size(); ++i) {
         Type t = args[i];
-        if (t != Type::Error && !isAssignable(info->params[i], t))
+        if (!arrays[i] && t != Type::Error && !isAssignable(info->params[i], t))
             semanticError(n->line, "type mismatch: argument " + std::to_string(i + 1) + " of '" + n->text +
                                    "' must be " + withArticle(info->params[i]) + ", got " + withArticle(t) + " value");
     }
+    // An array is passed with its length (and a 2D array's row length) after it.
+    std::vector<Node*> passed;
+    for (std::size_t i = 0; i < n->children.size(); ++i) {
+        Node* arg = n->children[i];
+        passed.push_back(arg);
+        if (!arrays[i] || arg->kind != "array_arg") continue;
+        const SymbolInfo* array = symbols.lookup(arg->text);
+        int l = arg->line;
+        bool param = array->length < 0;
+        int rows = array->dims == 2 ? array->length / array->cols : array->length;
+        Node* length = param ? makeNode("id", (arg->text + ".length").c_str(), l)
+                             : makeNode("literal", std::to_string(rows).c_str(), l);
+        checkExpr(length);
+        passed.push_back(length);
+        if (array->dims == 2) {
+            Node* cols = param ? makeNode("id", (arg->text + ".cols").c_str(), l)
+                               : makeNode("literal", std::to_string(array->cols).c_str(), l);
+            checkExpr(cols);
+            passed.push_back(cols);
+        }
+    }
+    n->children = passed;
     return info->type;
+}
+
+/* c ? a : b: both values reach the result with its type. */
+Type checkTernary(Node* n) {
+    Type c = checkExpr(n->children[0]);
+    Type a = checkExpr(n->children[1]);
+    Type b = checkExpr(n->children[2]);
+    if (c != Type::Error && c != Type::Bool) {
+        semanticError(n->line, "type mismatch: the condition of '?:' must be boolean, got " + typeName(c));
+        return Type::Error;
+    }
+    if (c == Type::Error || a == Type::Error || b == Type::Error) return Type::Error;
+    Type result = a;
+    if (a != b && isNumeric(a) && isNumeric(b)) {
+        result = promote(a, b);
+    } else if (a != b) {
+        semanticError(n->line, "invalid expression: the two values of '?:' must have the same type, got " +
+                               typeName(a) + " and " + typeName(b));
+        return Type::Error;
+    }
+    if (a != result) n->children[1]->cast = tacType(result);
+    if (b != result) n->children[2]->cast = tacType(result);
+    return result;
+}
+
+/* (int) x: between numbers (a char is one); a boolean only to boolean. */
+Type checkCast(Node* n) {
+    Type to = declaredType(n->text);
+    Type t = checkExpr(n->children.at(0));
+    if (t == Type::Error) return Type::Error;
+    if (!(isNumeric(to) && isNumeric(t)) && to != t) {
+        semanticError(n->line, "invalid expression: cannot cast " + typeName(t) + " to " + n->text);
+        return Type::Error;
+    }
+    return to;
+}
+
+/* A final variable that already has a value cannot change. */
+bool notFinal(const SymbolInfo* info, const std::string& name, int line) {
+    if (!info || !info->isFinal) return true;
+    semanticError(line, "invalid assignment: cannot assign a value to final variable '" + name + "'");
+    return false;
+}
+
+/* i++ / ++i / a[i]-- inside an expression: a numeric variable or element. */
+Type checkIncDec(Node* n) {
+    Node* target = n->children.at(0);
+    Type t = checkExpr(target);
+    if (t == Type::Error) return Type::Error;
+    if (target->kind == "id" && !notFinal(symbols.lookup(target->text), target->text, n->line)) return Type::Error;
+    if (!isNumeric(t)) {
+        semanticError(n->line, "invalid expression: '" + n->text + "' needs a numeric variable, got " + typeName(t));
+        return Type::Error;
+    }
+    return t;
+}
+
+/* An argument for an array parameter: the name of an array of the same
+ * element type and dimensions. It becomes an array_arg (passed whole). */
+Type checkArrayArgument(Node* arg, Type element, int dims, std::size_t i, const std::string& method) {
+    std::string wanted = typeName(element) + (dims == 2 ? "[][]" : "[]");
+    std::string number = "argument " + std::to_string(i + 1) + " of '" + method + "'";
+    const SymbolInfo* info = arg->kind == "id" ? symbols.lookup(arg->text) : nullptr;
+    if (arg->kind == "id" && !info) {
+        reportUnknownName(arg->text, arg->line);
+        return Type::Error;
+    }
+    if (!info || info->isFunction || info->length == 0) {
+        Type t = checkExpr(arg);
+        if (t != Type::Error)
+            semanticError(arg->line, "type mismatch: " + number + " must be an array " + wanted + ", got " +
+                                     withArticle(t) + " value");
+        return Type::Error;
+    }
+    int argDims = info->dims ? info->dims : 1;
+    if (info->type != element || argDims != dims) {
+        semanticError(arg->line, "type mismatch: " + number + " must be an array " + wanted + ", but '" + arg->text +
+                                 "' is " + typeName(info->type) + (argDims == 2 ? "[][]" : "[]"));
+        return Type::Error;
+    }
+    arg->kind = "array_arg";
+    arg->tacName = info->tacName;
+    return element;
+}
+
+/* The value of a constant expression (literals and final ints), for sizes. */
+bool constantValue(Node* n, long long& value) {
+    long long a, b;
+    if (n->kind == "literal" && (literalType(n->text) == Type::Int || literalType(n->text) == Type::Long)) {
+        value = std::stoll(n->text);
+        return true;
+    }
+    if (n->kind == "id") {
+        const SymbolInfo* info = symbols.lookup(n->text);
+        if (!info || !info->hasValue) return false;
+        value = info->value;
+        return true;
+    }
+    if (n->kind == "unary" && n->text == "-" && constantValue(n->children[0], a)) {
+        value = -a;
+        return true;
+    }
+    if (n->kind != "binary" || !constantValue(n->children[0], a) || !constantValue(n->children[1], b)) return false;
+    const std::string& op = n->text;
+    if (op == "+") value = a + b;
+    else if (op == "-") value = a - b;
+    else if (op == "*") value = a * b;
+    else if (op == "/" && b != 0) value = a / b;
+    else if (op == "%" && b != 0) value = a % b;
+    else return false;
+    return true;
+}
+
+/* x op= v is x = (type of x) (x op v): valid when x op v is, and its result
+ * is a number for a number, a String for a String, a boolean for a boolean.
+ * n gets the conversion back to x's type. */
+void checkCompound(Node* n, Type target, Type value, const std::string& shown) {
+    Type result = binaryType(n->type, target, value, n->line, nullptr);
+    if (result == Type::Error) return;
+    bool fitsBack = target == Type::String ? result == Type::String
+                  : target == Type::Bool ? result == Type::Bool
+                  : isNumeric(target) && isNumeric(result);
+    if (!fitsBack) {
+        semanticError(n->line, "invalid assignment: cannot assign " + withArticle(result) + " value to " +
+                               typeName(target) + " " + shown);
+        return;
+    }
+    if (result != target && target != Type::String) n->cast = tacType(target);
 }
 
 /* Computes the type of an expression. */
@@ -294,18 +572,50 @@ Type checkExpr(Node* n) {
     }
     if (n->kind == "unary") return checkUnary(n);
     if (n->kind == "to_text") return checkToText(n);
+    if (n->kind == "builtin") return checkBuiltin(n);
     if (n->kind == "binary") return checkBinary(n);
     if (n->kind == "index") {
         const SymbolInfo* info = useArray(n);
-        checkIndex(n->children.at(0), n->text);
-        return info ? info->type : Type::Error;
+        bool ok = checkIndex(n->children.at(0), n->text);
+        if (n->children.size() > 1) ok = checkIndex(n->children[1], n->text) && ok;
+        if (!info || !ok || !flattenIndex(n, info, 0, 1)) return Type::Error;
+        return info->type;
     }
     if (n->kind == "length") {
         const SymbolInfo* info = useArray(n);
         if (!info) return Type::Error;
-        n->tacName = std::to_string(info->length);   // a.length is a constant
+        if (info->length < 0) {                       // a parameter: its hidden argument a.length
+            n->kind = "id";
+            n->text += ".length";
+            return checkExpr(n);
+        }
+        // a.length is a constant (the number of rows of a 2D array)
+        n->tacName = std::to_string(info->dims == 2 ? info->length / info->cols : info->length);
         return Type::Int;
     }
+    if (n->kind == "row_length") {                    // m[i].length
+        const SymbolInfo* info = useArray(n);
+        checkIndex(n->children.at(0), n->text);
+        if (!info) return Type::Error;
+        if (info->dims != 2) {
+            semanticError(n->line, "invalid expression: '" + n->text + "' is not a 2D array, so " + n->text +
+                                   "[i] has no length");
+            return Type::Error;
+        }
+        freeTree(n->children[0]);
+        n->children.clear();
+        if (info->cols < 0) {                         // a parameter: its hidden argument m.cols
+            n->kind = "id";
+            n->text += ".cols";
+            return checkExpr(n);
+        }
+        n->kind = "length";
+        n->tacName = std::to_string(info->cols);
+        return Type::Int;
+    }
+    if (n->kind == "ternary") return checkTernary(n);
+    if (n->kind == "cast") return checkCast(n);
+    if (n->kind == "incdec") return checkIncDec(n);
     if (n->kind == "call") {
         Type t = checkCall(n);
         if (t == Type::Void) {
@@ -405,18 +715,22 @@ std::string chooseTacName(const std::string& name, int scopeId) {
 
 /* Declares a variable (or array) in the current scope and records it.
  * Returns its TAC name, or "" for a redeclaration (reported). */
-std::string declareVariable(const std::string& name, Type type, int length, int line, bool initialized) {
+std::string declareVariable(const std::string& name, Type type, int length, int line, bool initialized,
+                            int dims = 0, int cols = 0, bool isFinal = false) {
     if (const SymbolInfo* previous = symbols.lookupCurrent(name)) {
         semanticError(line, "redeclaration of '" + name + "' (already declared at line " +
                             std::to_string(previous->line) + " in this scope)");
         return "";
     }
     std::string tacName = chooseTacName(name, symbols.currentScopeId());
-    SymbolInfo info{type, line, symbols.currentScopeId(), tacName, initialized, 0, false, {}};
+    SymbolInfo info{type, line, symbols.currentScopeId(), tacName, initialized, 0, false, {}, {}};
     info.length = length;
+    info.dims = dims;
+    info.cols = cols;
+    info.isFinal = isFinal;
     symbols.declare(name, info);
     history.push_back(SymbolRecord{name, type, symbols.currentScopeId(), symbols.depth(), line, tacName,
-                                   length, false, {}, currentMethod ? currentMethod->text : ""});
+                                   length, false, {}, currentMethod ? currentMethod->text : "", {}, dims, cols});
     return tacName;
 }
 
@@ -428,9 +742,15 @@ void checkBlock(Node* block) {
     symbols.leave();
 }
 
+bool isArrayValue(Node* n) {
+    return n->kind == "new_array" || n->kind == "array_init" || n->kind == "rows";
+}
+
 void checkDeclaration(Node* n) {
     Type type = declaredType(n->text);
     const std::string& name = n->children.at(0)->text;
+    bool isFinal = n->type.find("final") != std::string::npos;
+    bool isField = n->type.find("static") != std::string::npos;   // a static field starts as 0
 
     if (symbols.lookupCurrent(name)) {
         declareVariable(name, type, 0, n->line, false);          // reports the redeclaration
@@ -440,55 +760,97 @@ void checkDeclaration(Node* n) {
 
     // Declared before the initializer is checked, as in Java: in `int x = x;`
     // the right-hand x is this new, still uninitialized variable.
-    n->tacName = declareVariable(name, type, 0, n->line, false);
+    n->tacName = declareVariable(name, type, 0, n->line, isField && !isFinal, 0, 0, isFinal);
 
     if (n->children.size() > 1) {
         Node* init = n->children[1];
+        if (isArrayValue(init)) {
+            semanticError(n->line, "type mismatch: cannot initialize " + typeName(type) + " variable '" + name +
+                                   "' with an array (declare it as " + n->text + "[] " + name + ")");
+            return;
+        }
         Type value = init->kind == "read" ? checkRead(init, type, name) : checkExpr(init);
         if (value == Type::Error) return;
-        if (!fits(type, value, init))
+        long long constant;
+        if (!fits(type, value, init)) {
             semanticError(n->line, "type mismatch: cannot initialize " + typeName(type) + " variable '" +
                                    name + "' with " + withArticle(value) + " value");
-        else
+        } else {
             symbols.setInitialized(name);
+            if (isFinal && isIntegral(type) && constantValue(init, constant)) symbols.setConstant(name, constant);
+        }
     }
 }
 
-/* int[] a = new int[5];   int[] b = {1, 2, 3}; */
+/* The values of {1, 2, 3} (one row of a 2D array) fit the element type. */
+void checkArrayValues(Node* n, Node* values, const std::string& written, const std::string& name, int first) {
+    Type type = declaredType(n->text);
+    for (std::size_t i = 0; i < values->children.size(); ++i) {
+        Type t = checkExpr(values->children[i]);
+        if (t != Type::Error && !fits(type, t, values->children[i]))
+            semanticError(n->line, "type mismatch: value " + std::to_string(first + i + 1) + " in the initializer of " +
+                                   written + " array '" + name + "' is " + withArticle(t) + " value");
+    }
+}
+
+/* int[] a = new int[5];   int[] b = {1, 2, 3};   int[][] m = new int[2][3];
+ * int[][] m = {{1, 2}, {3, 4}} (stored row by row: one list of values). */
 void checkArrayDeclaration(Node* n) {
     Type type = declaredType(n->text);
     const std::string& name = n->children.at(0)->text;
-    Node* init = n->children.at(1);
-    int length = 0;
+    int dims = n->type.find("2D") != std::string::npos ? 2 : 1;
+    std::string written = n->text + (dims == 2 ? "[][]" : "[]");
+    Node* init = n->children.size() > 1 ? n->children[1] : nullptr;
+    long long sizes[2] = {0, 1};
 
-    if (type == Type::String) {
-        semanticError(n->line, "String[] arrays are not supported (array '" + name + "')");
-        return;
-    }
-    if (init->kind == "new_array") {
-        if (init->text != n->text)
-            semanticError(n->line, "type mismatch: cannot initialize " + n->text + "[] array '" + name +
-                                   "' with a new " + init->text + "[] array");
-        Node* size = init->children.at(0);
-        Type sizeType = checkExpr(size);
-        if (size->kind != "literal" || sizeType != Type::Int) {
-            if (sizeType != Type::Error)
-                semanticError(n->line, "array size of '" + name + "' must be an integer literal (for example new " +
-                                       n->text + "[10])");
-        } else {
-            length = std::atoi(size->text.c_str());
-            if (length <= 0) semanticError(n->line, "array '" + name + "' must have a positive size");
+    if (!init) {
+        semanticError(n->line, "array '" + name + "' must be created where it is declared (for example " + written +
+                               " " + name + " = new " + n->text + (dims == 2 ? "[2][3]" : "[5]") + ";)");
+    } else if (init->kind == "new_array") {
+        if (init->text != n->text || init->children.size() != static_cast<std::size_t>(dims))
+            semanticError(n->line, "type mismatch: cannot initialize " + written + " array '" + name +
+                                   "' with a new " + init->text + (init->children.size() == 2 ? "[][]" : "[]") + " array");
+        for (std::size_t i = 0; i < init->children.size() && i < 2; ++i) {
+            Node* size = init->children[i];
+            Type sizeType = checkExpr(size);
+            if (sizeType == Type::Error) continue;
+            if (!isIntegral(sizeType) || !constantValue(size, sizes[i]))
+                semanticError(n->line, "array size of '" + name + "' must be an integer literal or a final int "
+                                       "(for example new " + n->text + "[10])");
+            else if (sizes[i] <= 0)
+                semanticError(n->line, "array '" + name + "' must have a positive size");
         }
-    } else {                                     // array_init: {1, 2, 3}
-        length = static_cast<int>(init->children.size());
-        for (std::size_t i = 0; i < init->children.size(); ++i) {
-            Type t = checkExpr(init->children[i]);
-            if (t != Type::Error && !fits(type, t, init->children[i]))
-                semanticError(n->line, "type mismatch: value " + std::to_string(i + 1) + " in the initializer of " +
-                                       n->text + "[] array '" + name + "' is " + withArticle(t) + " value");
+    } else if (init->kind == "array_init" && dims == 1) {
+        sizes[0] = static_cast<long long>(init->children.size());
+        checkArrayValues(n, init, written, name, 0);
+    } else if (init->kind == "rows" && dims == 2) {
+        sizes[0] = static_cast<long long>(init->children.size());
+        sizes[1] = static_cast<long long>(init->children[0]->children.size());
+        Node* values = makeNode("array_init", "", init->line);
+        bool same = true;
+        for (Node* row : init->children) {
+            same = same && static_cast<long long>(row->children.size()) == sizes[1];
+            checkArrayValues(n, row, written, name, static_cast<int>(values->children.size()));
+            values->children.insert(values->children.end(), row->children.begin(), row->children.end());
+            row->children.clear();
         }
+        if (!same)
+            semanticError(n->line, "the rows of 2D array '" + name + "' must all have the same length "
+                                   "(jagged arrays are not supported)");
+        freeTree(init);
+        n->children[1] = values;
+    } else if (isArrayValue(init)) {
+        semanticError(n->line, dims == 2 ? "2D array '" + name + "' is initialized with rows: {{1, 2}, {3, 4}}"
+                                         : "array '" + name + "' is initialized with values: {1, 2, 3}");
+    } else {
+        Type t = checkExpr(init);
+        if (t != Type::Error)
+            semanticError(n->line, "array '" + name + "' must be created with new " + n->text +
+                                   (dims == 2 ? "[r][c]" : "[n]") + " or {...} (assigning another array is not supported)");
     }
-    n->tacName = declareVariable(name, type, length > 0 ? length : 1, n->line, true);
+    long long length = sizes[0] > 0 && sizes[1] > 0 ? sizes[0] * sizes[1] : 1;
+    n->tacName = declareVariable(name, type, static_cast<int>(length), n->line, true, dims,
+                                 dims == 2 ? static_cast<int>(sizes[1] > 0 ? sizes[1] : 1) : 0);
 }
 
 void checkAssignment(Node* n) {
@@ -499,15 +861,27 @@ void checkAssignment(Node* n) {
         reportUnknownName(n->text, n->line);
         return;
     }
-    if (target->isFunction || target->length > 0) {
+    if (target->isFunction || target->length != 0) {
         semanticError(n->line, "invalid assignment: cannot assign to " +
                                std::string(target->isFunction ? "the method '" : "the whole array '") + n->text + "'" +
                                (target->isFunction ? "" : " (assign " + n->text + "[i])"));
         return;
     }
+    if (source->kind == "read" && !n->type.empty()) {
+        semanticError(n->line, source->text + "() can only be used alone on the right of '='");
+        return;
+    }
     if (source->kind == "read") value = checkRead(source, target->type, n->text);
     n->tacName = target->tacName;
+    if (target->isFinal && (target->initialized || !n->type.empty()) && !notFinal(target, n->text, n->line)) return;
     if (value == Type::Error) return;
+    if (!n->type.empty()) {                          // x op= v
+        if (!target->initialized)
+            semanticError(n->line, "variable '" + n->text + "' might not have been initialized");
+        else
+            checkCompound(n, target->type, value, "variable '" + n->text + "'");
+        return;
+    }
     if (!fits(target->type, value, source))
         semanticError(n->line, "invalid assignment: cannot assign " + withArticle(value) + " value to " +
                                typeName(target->type) + " variable '" + n->text + "'");
@@ -518,28 +892,40 @@ void checkAssignment(Node* n) {
 /* a[i] = v */
 void checkElementAssignment(Node* n) {
     const SymbolInfo* target = useArray(n);
-    checkIndex(n->children.at(0), n->text);
+    bool ok = checkIndex(n->children.at(0), n->text);
+    if (n->children.size() > 2) ok = checkIndex(n->children[2], n->text) && ok;
     Node* source = n->children.at(1);
     if (source->kind == "read") {
-        if (target) checkRead(source, target->type, n->text + "[...]");
+        if (!n->type.empty())
+            semanticError(n->line, source->text + "() can only be used alone on the right of '='");
+        else if (target)
+            checkRead(source, target->type, n->text + "[...]");
+        if (target && ok) flattenIndex(n, target, 0, 2);
         return;
     }
     Type value = checkExpr(source);
-    if (target && value != Type::Error && !fits(target->type, value, source))
+    if (!target || !ok || !flattenIndex(n, target, 0, 2) || value == Type::Error) return;
+    if (!n->type.empty()) {                          // a[i] op= v
+        checkCompound(n, target->type, value, "element of array '" + n->text + "'");
+        return;
+    }
+    if (!fits(target->type, value, source))
         semanticError(n->line, "invalid assignment: cannot assign " + withArticle(value) + " value to an element of " +
                                typeName(target->type) + "[] array '" + n->text + "'");
 }
 
 void checkIncrement(Node* n) {
     std::string op = n->kind == "inc" ? "++" : "--";
-    if (!n->children.empty()) {                       // a[i]++
+    if (!n->children.empty()) {                       // a[i]++, m[i][j]++
         const SymbolInfo* info = useArray(n);
-        checkIndex(n->children.at(0), n->text);
-        if (info && !isNumeric(info->type))
+        bool ok = checkIndex(n->children.at(0), n->text);
+        if (n->children.size() > 1) ok = checkIndex(n->children[1], n->text) && ok;
+        if (info && ok && flattenIndex(n, info, 0, 1) && !isNumeric(info->type))
             semanticError(n->line, "invalid expression: '" + op + "' needs a numeric variable, got " + typeName(info->type));
         return;
     }
     const SymbolInfo* info = useVariable(n);
+    if (info && !notFinal(info, n->text, n->line)) return;
     if (info && !isNumeric(info->type))
         semanticError(n->line, "invalid expression: '" + op + "' needs a numeric variable, got " + typeName(info->type));
 }
@@ -637,6 +1023,16 @@ bool canCompleteNormally(Node* n) {
     return true;
 }
 
+/* int[][] -> int, with dims 2 */
+std::string baseType(std::string type, int& dims) {
+    dims = 0;
+    while (type.size() > 2 && type.compare(type.size() - 2, 2, "[]") == 0) {
+        type.resize(type.size() - 2);
+        ++dims;
+    }
+    return type;
+}
+
 /* A method body: its own scope with the parameters, seeing only the methods. */
 void checkMethod(Node* n) {
     if (currentMethod || symbols.depth() > 0) {
@@ -649,15 +1045,27 @@ void checkMethod(Node* n) {
     breakableDepth = loopDepth = 0;
     currentMethod = n;
     symbols.enter(nextScopeId++);
+    // An array parameter a is followed by its hidden length a.length (and a 2D
+    // array's row length m.cols), which every call passes along.
+    std::vector<Node*> params;
     for (Node* param : n->children.at(0)->children) {
-        const std::string& type = param->text;
-        if (type.size() > 2 && type.compare(type.size() - 2, 2, "[]") == 0) {
-            semanticError(param->line, "array parameter '" + param->children.at(0)->text +
-                                       "' is not supported (pass the elements one by one)");
+        params.push_back(param);
+        int dims = 0;
+        std::string type = baseType(param->text, dims);
+        const std::string& name = param->children.at(0)->text;
+        if (dims == 0) {
+            param->tacName = declareVariable(name, declaredType(type), 0, param->line, true);
             continue;
         }
-        param->tacName = declareVariable(param->children.at(0)->text, declaredType(type), 0, param->line, true);
+        param->tacName = declareVariable(name, declaredType(type), -1, param->line, true, dims, dims == 2 ? -1 : 0);
+        for (const char* hidden : {".length", ".cols"}) {
+            if (std::string(hidden) == ".cols" && dims != 2) continue;
+            Node* h = makeNode("param", "int", param->line, makeNode("id", (name + hidden).c_str(), param->line));
+            h->tacName = declareVariable(name + hidden, Type::Int, 0, param->line, true);
+            params.push_back(h);
+        }
     }
+    n->children.at(0)->children = params;
     Node* body = n->children.at(1);
     for (Node* statement : body->children) checkStmt(statement);
     if (declaredType(n->type) != Type::Void && canCompleteNormally(body))
@@ -687,7 +1095,14 @@ bool lowerForEach(Node* n) {
                                array + "' is not an array");
         return false;
     }
+    if (info->dims == 2 || n->text.find('[') != std::string::npos) {
+        semanticError(n->line, "invalid statement: for (... : " + array + ") is only supported over a "
+                               "one-dimensional array (use m[i][j] with two index loops)");
+        return false;
+    }
     int l = n->line;
+    Node* bound = info->length < 0 ? makeNode("id", (array + ".length").c_str(), l)
+                                   : makeNode("literal", std::to_string(info->length).c_str(), l);
     std::string index = n->children[0]->text + ".i";
     Node* element = makeNode("decl", n->text.c_str(), l, n->children[0],
                              makeNode("index", array.c_str(), l, makeNode("id", index.c_str(), l)));
@@ -697,8 +1112,7 @@ bool lowerForEach(Node* n) {
     n->text = "";
     n->children = {
         makeNode("decl", "int", l, makeNode("id", index.c_str(), l), makeNode("literal", "0", l)),
-        makeNode("binary", "<", l, makeNode("id", index.c_str(), l),
-                 makeNode("literal", std::to_string(info->length).c_str(), l)),
+        makeNode("binary", "<", l, makeNode("id", index.c_str(), l), bound),
         makeNode("inc", index.c_str(), l),
         body,
     };
@@ -711,6 +1125,10 @@ void checkStmt(Node* n) {
 
     if (k == "block") {
         checkBlock(n);
+    } else if (k == "group") {                     // int a, b;  x = y = 0: no scope of its own
+        for (Node* child : n->children) checkStmt(child);
+    } else if (k == "print_newline") {
+        // System.out.println(); prints an empty line
     } else if (k == "decl") {
         checkDeclaration(n);
     } else if (k == "array_decl") {
@@ -787,6 +1205,12 @@ std::vector<Node*> programMethods(Node* root) {
     return methods;
 }
 
+/* static int count;  static final int MAX = 10, MIN = 0; */
+bool isField(Node* s) {
+    if (s && s->kind == "group" && !s->children.empty()) s = s->children[0];
+    return s && (s->kind == "decl" || s->kind == "array_decl") && s->type.find("static") != std::string::npos;
+}
+
 }  // namespace
 
 int analyze(Node* root) {
@@ -809,15 +1233,33 @@ int analyze(Node* root) {
                                    std::to_string(previous->line) + ")");
             continue;
         }
-        SymbolInfo info{declaredType(m->type), m->line, 0, m->text, true, 0, true, {}};
+        int returnDims;
+        SymbolInfo info{declaredType(baseType(m->type, returnDims)), m->line, 0, m->text, true, 0, true, {}, {}};
+        if (returnDims > 0)
+            semanticError(m->line, "method '" + m->text + "' cannot return an array (not supported)");
         info.isFunction = true;
         std::vector<Type> params;
-        for (Node* param : m->children.at(0)->children) params.push_back(declaredType(param->text));
+        std::vector<int> dims;
+        for (Node* param : m->children.at(0)->children) {
+            int d;
+            params.push_back(declaredType(baseType(param->text, d)));
+            dims.push_back(d);
+        }
         info.params = params;
+        info.paramDims = dims;
         methodTable.declare(m->text, info);
         symbols.declare(m->text, info);
-        history.push_back(SymbolRecord{m->text, info.type, 0, 0, m->line, m->text, 0, true, params, ""});
+        history.push_back(SymbolRecord{m->text, info.type, 0, 0, m->line, m->text, 0, true, params, "", dims});
     }
+
+    // Static fields come first in main's body: checked first, they are seen by
+    // every method; main's own variables then get a scope of their own, so
+    // one may hide a field, as in Java.
+    Node* mainBody = root->children[0];
+    std::size_t fields = 0;
+    while (fields < mainBody->children.size() && isField(mainBody->children[fields])) ++fields;
+    for (std::size_t i = 0; i < fields; ++i) checkStmt(mainBody->children[i]);
+    if (fields > 0) methodTable = symbols;
 
     // The program's statement list (main's body) is the global scope (scope 0).
     // Methods written above main are checked first, so the messages come out
@@ -825,7 +1267,9 @@ int analyze(Node* root) {
     int mainLine = root->children[0]->line;
     for (std::size_t i = 1; i < root->children.size(); ++i)
         if (root->children[i]->line < mainLine) checkMethod(root->children[i]);
-    for (Node* statement : root->children[0]->children) checkStmt(statement);
+    if (fields > 0) symbols.enter(nextScopeId++);
+    for (std::size_t i = fields; i < mainBody->children.size(); ++i) checkStmt(mainBody->children[i]);
+    if (fields > 0) symbols.leave();
     for (std::size_t i = 1; i < root->children.size(); ++i)
         if (root->children[i]->line >= mainLine) checkMethod(root->children[i]);
     return errorCount;
@@ -845,10 +1289,14 @@ std::string symbolTableReport() {
     std::size_t width = 9;
     for (const SymbolRecord& r : history) {
         std::string t = typeName(r.type);
-        if (r.length > 0) t += "[" + std::to_string(r.length) + "]";
+        if (r.length < 0) t += r.dims == 2 ? "[][]" : "[]";                      // a parameter
+        else if (r.dims == 2) t += "[" + std::to_string(r.length / r.cols) + "][" + std::to_string(r.cols) + "]";
+        else if (r.length > 0) t += "[" + std::to_string(r.length) + "]";
         if (r.isFunction) {
             t += "(";
-            for (std::size_t i = 0; i < r.params.size(); ++i) t += (i ? "," : "") + typeName(r.params[i]);
+            for (std::size_t i = 0; i < r.params.size(); ++i)
+                t += (i ? "," : "") + typeName(r.params[i]) +
+                     (i < r.paramDims.size() && r.paramDims[i] == 2 ? "[][]" : i < r.paramDims.size() && r.paramDims[i] ? "[]" : "");
             t += ")";
         }
         width = std::max(width, t.size() + 2);

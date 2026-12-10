@@ -63,6 +63,14 @@ static std::string displayName(const Node* node) {
     if (k == "to_text")  return "ToText";
     if (k == "literal")  return "Literal";
     if (k == "id")       return "Identifier";
+    if (k == "group")    return "Group";
+    if (k == "ternary")  return "Ternary";
+    if (k == "cast")     return "Cast";
+    if (k == "incdec")   return "IncDecExpr";
+    if (k == "rows")     return "ArrayRows";
+    if (k == "row_length")    return "RowLength";
+    if (k == "print_newline") return "PrintNewline";
+    if (k == "array_arg")     return "ArrayArgument";
     return k;
 }
 

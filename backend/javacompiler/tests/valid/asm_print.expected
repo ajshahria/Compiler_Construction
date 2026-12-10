@@ -5,6 +5,8 @@ exit 0
     .asciz "%d\n"
 .Lfmt_float:
     .asciz "%g\n"
+.Lfmt_float1:
+    .asciz "%.1f\n"
 .Lfmt_str:
     .asciz "%s\n"
 .Lstr_true:

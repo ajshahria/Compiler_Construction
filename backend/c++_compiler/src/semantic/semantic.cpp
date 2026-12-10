@@ -342,6 +342,25 @@ static Type checkCall(CallNode* c) {
         err(c->line, "'" + c->name + "' is not a function and cannot be called");
         return TY_ERROR;
     }
+    if (!s && (c->name == "max" || c->name == "min" || c->name == "abs" || c->name == "fabs" || c->name == "sqrt")) {
+        size_t want = c->name == "max" || c->name == "min" ? 2 : 1;      // the library's max, abs, sqrt
+        if (argError) return TY_ERROR;
+        std::string shown = c->name + "(";
+        for (size_t i = 0; i < args.size(); i++) shown += std::string(i ? ", " : "") + typeName(args[i].t);
+        shown += ")";
+        bool ok = args.size() == want;
+        for (size_t i = 0; ok && i < args.size(); i++) ok = !args[i].array && isNumeric(args[i].t);
+        if (ok && want == 2) ok = args[0].t == args[1].t;              // max(int, double) does not compile
+        if (!ok) {
+            err(c->line, "no matching function for call to '" + shown + "'" +
+                (want == 2 ? " (both arguments must have the same type)" : ""));
+            return TY_ERROR;
+        }
+        c->label = "#" + c->name;
+        if (c->name == "sqrt" || c->name == "fabs") return TY_FLOAT;
+        if (c->name == "abs") return args[0].t == TY_CHAR ? TY_INT : args[0].t;
+        return args[0].t;
+    }
     std::vector<Symbol*> cands;
     std::map<std::string, std::vector<std::string> >::iterator ov = overloads.find(c->name);
     if (ov != overloads.end())
@@ -490,6 +509,14 @@ static Type checkExpr(Node* n) {
         }
         case NodeKind::Index: {
             IndexNode* x = static_cast<IndexNode*>(n);
+            Symbol* str = table->lookup(x->name);
+            if (str && !str->isFunction && !isArray(str) && str->type == TY_STRING && !x->index2) {   // s[i]
+                checkIndex(x->index, x->name);
+                x->uname = str->uname;
+                x->text = true;
+                t = TY_CHAR;
+                break;
+            }
             Symbol* s = checkElement(x->name, x->index, x->index2, x->line);
             if (s) { x->uname = s->uname; t = s->type; }
             break;
@@ -514,6 +541,9 @@ static Type checkExpr(Node* n) {
                 bool ok = isTruthValue(to) ? isTruthValue(o) : (to == TY_STRING && o == TY_STRING);
                 if (!ok) err(u->line, std::string("invalid cast from ") + typeName(o) + " to " + typeName(to));
                 else t = to;
+            } else if (u->op == "len") {             // s.length() / s.size()
+                if (o != TY_STRING) err(u->line, std::string("invalid use of .length(): ") + typeName(o) + " is not a string");
+                else t = TY_INT;
             } else if (u->op == "to_string") {         // std::to_string(n): the number as text
                 if (!hasHeader("string")) err(u->line, "'to_string' is not declared: add #include <string>");
                 else if (!isNumeric(o) && o != TY_BOOL)
@@ -796,6 +826,20 @@ static void checkAssign(AssignNode* a) {
     }
     Type vt = checkExpr(a->value);
     Symbol* s;
+    Symbol* str = a->index && !a->index2 ? table->lookup(a->name) : NULL;
+    if (str && !str->isFunction && !isArray(str) && str->type == TY_STRING) {   // s[i] = c
+        checkIndex(a->index, a->name);
+        if (self) self->index = a->index;
+        a->uname = str->uname;
+        a->type = TY_CHAR;
+        a->text = true;
+        if (str->isConst)
+            err(a->line, "invalid assignment: '" + a->name + "' is const and cannot be changed");
+        else if (vt != TY_ERROR && !fits(TY_CHAR, vt, a->compound))
+            err(a->line, std::string("invalid assignment: cannot assign ") + typeName(vt) +
+                " to a character of string '" + a->name + "'");
+        return;
+    }
     if (a->index) {             // a[i] = e
         s = checkElement(a->name, a->index, a->index2, a->line);
         if (!s) return;

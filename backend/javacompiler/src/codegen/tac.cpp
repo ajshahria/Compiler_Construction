@@ -40,7 +40,18 @@
  *     param t1           pass an argument, then
  *     t2 = call f 1      call f with the last 1 param (call f 1: no value used)
  * a.length is the array's size, a constant. A return in main jumps to the end
- * of main.
+ * of main. An array argument is passed whole, followed by its length (and a
+ * 2D array's row length):  param a[]  param 5   ...   formal b[]  formal b.length
+ *
+ * Everyday Java:
+ *     t1 = a & b            bitwise (also | ^ << >>), t2 = ~ a
+ *     t1 = (float) a        a cast, also the conversion back of x += 1.5 (int x)
+ *     5L                    a long constant
+ *     c ? a : b             ifFalse c goto L1; t = a; goto L2; L1: t = b; L2:
+ *     i++ in an expression  t1 = i; t2 = t1 + 1; i = t2   (the value: t1;
+ *                           ++i reads i again after the store)
+ *     m[i][j]               element i * cols + j (worked out by the semantic analyzer)
+ *     outs "\n"             System.out.println(); (an empty line)
  *
  * char and String (bonus): constants keep their quotes ('A', "Hello, ");
  * s + x is an ordinary +, which the back end joins as text because s is a
@@ -113,11 +124,67 @@ private:
         return "L" + std::to_string(++labelCount);
     }
 
-    // Generate expression code
+    // The value of x as a value of TAC type `to` ("" keeps it).
+    std::string convert(const std::string& value, const std::string& to) {
+        if (to.empty()) return value;
+        std::string temp = newTemp();
+        out << temp << " = (" << to << ") " << value << '\n';
+        return temp;
+    }
+
+    // The TAC type of a cast: (int) (long) (float) (bool) (char).
+    static std::string castType(const std::string& type) {
+        return type == "double" ? "float" : type == "boolean" ? "bool" : type;
+    }
+
+    // An expression's value, converted when the semantic analyzer asked for it
+    // (a value of ?: of the other type, or & | ^ of two booleans).
     std::string generateExpression(Node* node) {
+        std::string value = generateValue(node);
+        return node ? convert(value, node->cast) : value;
+    }
+
+    // Generate expression code
+    std::string generateValue(Node* node) {
 
         if (!node) {
             return "?";
+        }
+
+        if (node->kind == "array_arg") {        // an array passed whole
+            return node->tacName + "[]";
+        }
+        if (node->kind == "cast") {
+            std::string value = generateExpression(node->children[0]);
+            if (node->text == "String") return value;
+            return convert(value, castType(node->text));
+        }
+        if (node->kind == "ternary") {
+            std::string elseLabel = newLabel(), endLabel = newLabel();
+            std::string condition = generateExpression(node->children[0]);
+            std::string result = newTemp();
+            out << "ifFalse " << condition << " goto " << elseLabel << '\n';
+            std::string value = generateExpression(node->children[1]);
+            out << result << " = " << value << '\n';
+            out << "goto " << endLabel << '\n';
+            out << elseLabel << ":\n";
+            value = generateExpression(node->children[2]);
+            out << result << " = " << value << '\n';
+            out << endLabel << ":\n";
+            return result;
+        }
+        if (node->kind == "incdec") {           // i++ / ++i / a[k]-- in an expression
+            Node* target = node->children[0];
+            std::string place = target->tacName;
+            if (target->kind == "index") place += "[" + generateExpression(target->children[0]) + "]";
+            std::string old = newTemp(), sum = newTemp();
+            out << old << " = " << place << '\n';
+            out << sum << " = " << old << (node->text == "++" ? " + 1\n" : " - 1\n");
+            out << place << " = " << sum << '\n';
+            if (node->type == "postfix") return old;
+            std::string now = newTemp();
+            out << now << " = " << place << '\n';
+            return now;
         }
 
         // Literal, or variable under its unique TAC name
@@ -151,6 +218,15 @@ private:
             out << temp << " = "
                 << node->text << " " << operand << '\n';
 
+            return temp;
+        }
+
+        // Math.max(a, b) becomes t = max a b; Integer.parseInt(s) t = (int) s.
+        if (node->kind == "builtin") {
+            std::string args;
+            for (Node* child : node->children) args += " " + generateExpression(child);
+            std::string temp = newTemp();
+            out << temp << " = " << node->tacName << args << '\n';
             return temp;
         }
 
@@ -276,7 +352,7 @@ private:
         if (node->kind == "method") {
             out << "func " << node->text << ":\n";
             for (Node* param : node->children[0]->children)
-                out << "formal " << param->tacName << '\n';
+                out << "formal " << param->tacName << (param->text.back() == ']' ? "[]" : "") << '\n';
             bool outer = inMethod;
             inMethod = true;
             generateStatement(node->children[1]);
@@ -324,11 +400,17 @@ private:
                 return;
             }
             std::string value = generateExpression(node->children[1]);
+            if (!node->type.empty()) {          // a[i] op= v
+                std::string old = newTemp(), result = newTemp();
+                out << old << " = " << node->tacName << '[' << index << "]\n";
+                out << result << " = " << old << ' ' << node->type << ' ' << value << '\n';
+                value = convert(result, node->cast);
+            }
             out << node->tacName << '[' << index << "] = " << value << '\n';
             return;
         }
-        // Block
-        if (node->kind == "block") {
+        // Block, and a group of statements (int a, b;  x = y = 0)
+        if (node->kind == "block" || node->kind == "group") {
 
             for (Node* child : node->children) {
                 generateStatement(child);
@@ -364,6 +446,12 @@ private:
 
             std::string result =
                 generateExpression(node->children[0]);
+
+            if (!node->type.empty()) {          // x op= v is x = x op v
+                std::string temp = newTemp();
+                out << temp << " = " << node->tacName << ' ' << node->type << ' ' << result << '\n';
+                result = convert(temp, node->cast);
+            }
 
             out << node->tacName
                 << " = " << result << '\n';
@@ -418,6 +506,10 @@ private:
         }
 
         if (node->kind == "scanner_close") return;   // sc.close(): nothing to do
+        if (node->kind == "print_newline") {         // System.out.println();
+            out << "outs \"\\n\"\n";
+            return;
+        }
 
         // If / Else
         if (node->kind == "if") {

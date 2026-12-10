@@ -1,0 +1,20 @@
+exit 1
+line 9: semantic error: invalid expression: 2D array 'm' needs two indexes (write m[i][j])
+line 14: semantic error: invalid assignment: cannot assign a value to final variable 'LIMIT'
+line 15: semantic error: invalid assignment: cannot assign a value to final variable 'LIMIT'
+line 16: semantic error: invalid assignment: cannot assign a value to final variable 'LIMIT'
+line 18: semantic error: array size of 'v' must be an integer literal or a final int (for example new int[10])
+line 21: semantic error: invalid expression: operator '&' needs integer or boolean operands, got float and int
+line 22: semantic error: invalid expression: operator '~' needs an integer operand, got float
+line 23: semantic error: invalid expression: the two values of '?:' must have the same type, got int and String
+line 25: semantic error: type mismatch: cannot initialize int variable 'small' with a long value
+line 26: semantic error: the rows of 2D array 'm' must all have the same length (jagged arrays are not supported)
+line 28: semantic error: invalid expression: 2D array 'g' needs two indexes (write g[i][j])
+line 29: semantic error: invalid expression: 2D array 'g' needs two indexes (write g[i][j])
+line 30: semantic error: type mismatch: argument 1 of 'sum' must be an array int[], but 'fs' is float[]
+line 31: semantic error: type mismatch: argument 1 of 'sum' must be an array int[], got an int value
+line 32: semantic error: type mismatch: argument 1 of 'grid' must be an array int[][], but 'v' is int[]
+line 33: semantic error: invalid expression: cannot cast int to boolean
+line 34: semantic error: invalid expression: cannot cast String to int
+line 36: semantic error: invalid expression: operator '-' needs numeric operands, got String and int
+Compilation failed: 18 semantic error(s).

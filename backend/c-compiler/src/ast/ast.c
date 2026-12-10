@@ -392,6 +392,7 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
     piece->text = format + i;
     piece->length = 0;
     piece->modifier = 0;
+    piece->flags = 0;
     if (format[i] == '\0')
         return 0;
 
@@ -408,6 +409,10 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
         piece->length = 1;
         *pos = i + 1;
         return 1;
+    }
+    while (format[i] != '\0' && strchr("-+0#", format[i]) != NULL) {   /* flags: %-5d %05d */
+        piece->flags = 1;
+        i++;
     }
     if (format[i] >= '1' && format[i] <= '9') {    /* a width: %49s */
         for (piece->width = 0; format[i] >= '0' && format[i] <= '9'; i++)
@@ -430,15 +435,14 @@ int format_next(const char *format, size_t *pos, FormatPiece *piece)
     if (format[i] == '\0')
         return -1;
     *pos = i + 1;
-    if (strchr("diufgcs", format[i]) == NULL)
+    if (strchr("diuxXofeEgcs", format[i]) == NULL)
         return -1;
-    if (piece->modifier != 0 && strchr("diu", format[i]) == NULL
-        && !(piece->modifier == 'l' && strchr("fg", format[i]) != NULL))
+    if (piece->modifier != 0 && strchr("diuxXo", format[i]) == NULL
+        && !(piece->modifier == 'l' && strchr("feEg", format[i]) != NULL))
         return -1;                                 /* %lc, %hf ... */
     piece->is_conversion = 1;
-    if (piece->width >= 0 && format[i] != 's')     /* only %Ns takes a width */
-        return -1;
-    if (piece->precision >= 0 && format[i] != 'f' && format[i] != 'g')
+    piece->length = (size_t)(format + i + 1 - piece->text);   /* the whole conversion */
+    if (piece->precision >= 0 && strchr("feEg", format[i]) == NULL)
         return -1;                                 /* %.2d is not supported */
     return 1;
 }

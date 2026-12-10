@@ -28,6 +28,12 @@ struct SymbolInfo {
     int length = 0;                  // arrays (bonus): number of elements
     bool isFunction = false;         // methods (bonus)
     std::vector<Type> params;        // methods: parameter types
+    std::vector<int> paramDims;      // methods: 0, or 1 / 2 for an array parameter
+    int dims = 0;                    // arrays: 1 or 2 (length -1: an array parameter)
+    int cols = 0;                    // 2D arrays: the length of a row (-1: a parameter's, known at run time)
+    bool isFinal = false;            // final: cannot be changed once it has a value
+    bool hasValue = false;           // a final int with a constant value (usable as an array size)
+    long long value = 0;
 };
 
 class SymbolTable {
@@ -49,6 +55,9 @@ public:
     const SymbolInfo* lookupCurrent(const std::string& name) const;
 
     void setInitialized(const std::string& name);
+
+    /* A final int with a constant value (usable as an array size). */
+    void setConstant(const std::string& name, long long value);
 
     /* After an if/else: a variable is initialized only if it was initialized
      * on both paths. `left` and `right` must have the same scopes as *this. */

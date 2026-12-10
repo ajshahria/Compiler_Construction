@@ -243,11 +243,12 @@ int header_included(const char *name);
  * as written between the quotes) or a conversion such as %d or %.2f. */
 typedef struct {
     int is_conversion;
-    char conversion;        /* 'd', 'i', 'u', 'f', 'g', 'c' or 's' (or the bad character) */
+    char conversion;        /* 'd', 'i', 'u', 'x', 'X', 'o', 'f', 'e', 'E', 'g', 'c' or 's' (or the bad character) */
+    int flags;              /* a flag was given: - + 0 # */
     char modifier;          /* a length modifier: 'h', 'l' or 'L' for ll (%lld, %lf), or 0 */
     int precision;          /* digits after %. ; -1 when not given */
     int width;              /* the 49 of %49s; -1 when not given */
-    const char *text;       /* literal text: start and length inside the format */
+    const char *text;       /* literal text, or the whole conversion (%-5d): start and length inside the format */
     size_t length;
 } FormatPiece;
 

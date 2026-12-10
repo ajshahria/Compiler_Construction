@@ -1,6 +1,7 @@
 // interpreter.cpp - bonus (--run): executes the Three Address Code.
 #include "interpreter.h"
 #include <cstdio>
+#include <cmath>
 #include <cstdlib>
 #include <deque>
 #include <map>
@@ -281,6 +282,36 @@ private:
                 break;
             }
             case Op::IntToFloat: set(in.result, makeFloat(asFloat(get(in.a)))); break;
+            case Op::Sqrt: set(in.result, makeFloat(std::sqrt(asFloat(get(in.a))))); break;
+            case Op::Abs: {
+                Val v = get(in.a);
+                if (v.ty == TY_FLOAT) set(in.result, makeFloat(std::fabs(v.f)));
+                else set(in.result, convert(makeLong(v.i < 0 ? 0 - v.i : v.i), in.ty));
+                break;
+            }
+            case Op::Max:
+            case Op::Min: {
+                Val a = get(in.a), b = get(in.b);
+                bool aWins = in.op == Op::Max ? asFloat(b) <= asFloat(a) : asFloat(a) <= asFloat(b);
+                set(in.result, convert(aWins ? a : b, in.ty));
+                break;
+            }
+            case Op::StrLen: set(in.result, makeInt((long long)get(in.a).s.size())); break;
+            case Op::SetChar:
+            case Op::CharAt: {
+                Val s = get(in.op == Op::SetChar ? in.result : in.a);
+                long long k = get(in.op == Op::SetChar ? in.a : in.b).i;
+                if (k < 0 || k >= (long long)s.s.size())
+                    fail("string index " + std::to_string(k) + " is out of range (the string has " +
+                         std::to_string(s.s.size()) + " characters)");
+                if (in.op == Op::SetChar) {          // s[i] = c
+                    s.s[k] = (char)convert(get(in.b), TY_CHAR).i;
+                    set(in.result, s);
+                    break;
+                }
+                set(in.result, makeChar((unsigned char)s.s[k]));
+                break;
+            }
             case Op::Label: break;
             case Op::Goto: return jump(in.label);
             case Op::IfFalse: if (!get(in.a).i) return jump(in.label); break;

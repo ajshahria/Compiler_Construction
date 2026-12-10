@@ -151,7 +151,7 @@ The project also goes beyond section 14 with program input (`scanf`, `cin`, `Sca
 |---|---|---|---|
 | char | `char c = 'A';` `%c`, `scanf(" %c", &c)` | `char c = 'A'; cin >> c; cout << c;` | `char c = 'A';` `sc.next().charAt(0)` |
 | Text | char arrays: `char name[50];` `char s[] = "hi";` `scanf("%49s", name)`, `printf("%s")` | char arrays with `cin >>` / `cout <<`, and `string` (needs `<string>`): `s + t`, `s == t` | `String s = "hi";` `+` joins, `sc.next()`, `sc.nextLine()` |
-| Not supported (clear error) | `strlen` and other string functions, strings in `--asm` | `s.length()`, arrays of strings | `.equals`, String `==`, `s.length()`, `String[]`, strings in `--asm` |
+| Not supported (clear error) | `strlen` and other string functions, strings in `--asm` | `s.substr()` and other member functions, arrays of strings | `.equals`, String `==`, strings in `--asm` |
 
 A char is a small integer in all three: `c + 1` is an int, and a char can be stored in an int. An int goes into a char freely in C and C++, and in Java only as a literal. The shared TAC gained char and string constants (`'A'`, `"text"`) and the instructions `outc`, `outsa`, `reads`, `readl` and `readc`; `--asm` supports `char` but not strings.
 
@@ -595,9 +595,9 @@ Each compiler has a `tests/` folder with the four categories required by section
 ### 12.2 Results
 
 ```sh
-make -C backend/c-compiler test        # 58 passed, 0 failed
-make -C backend/c++_compiler test      # Passed: 59  Failed: 0
-make -C backend/javacompiler test      # 51 passed, 0 failed
+make -C backend/c-compiler test        # 61 passed, 0 failed
+make -C backend/c++_compiler test      # Passed: 73  Failed: 0
+make -C backend/javacompiler test      # 62 passed, 0 failed
 ```
 
 All 163 tests pass. The Docker build runs the three suites, so a deployment fails if any test fails.

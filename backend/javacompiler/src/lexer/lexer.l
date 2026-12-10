@@ -18,6 +18,7 @@
 #include "imports/imports.h"
 #include "parser.tab.hpp"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -74,6 +75,39 @@ static char* copyText(const char* text) {
     return copy;
 }
 
+/* A number as the TAC writes it: an int or long (123L) in decimal, a
+ * floating-point value with a '.' or an exponent. Java's forms are accepted:
+ * 0x1F, 017 (octal), 1_000, 100L, 2.5f, 1e3, 3d. */
+static int numberToken(const char* raw, bool real) {
+    std::string text;
+    for (const char* p = raw; *p; ++p)
+        if (*p != '_') text += *p;
+    if (real) {
+        char last = text.back();
+        if (std::strchr("fFdD", last) && text.compare(0, 2, "0x") != 0) text.pop_back();
+        if (text.find_first_of(".eE") == std::string::npos) text += ".0";
+        yylval.str = copyText(text.c_str());
+        return FLOAT_LITERAL;
+    }
+    bool isLong = text.back() == 'l' || text.back() == 'L';
+    if (isLong) text.pop_back();
+    bool hex = text.size() > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X');
+    bool octal = !hex && text.size() > 1 && text[0] == '0';
+    char* end = nullptr;
+    errno = 0;
+    unsigned long long v = std::strtoull(hex ? text.c_str() + 2 : text.c_str(), &end, hex ? 16 : octal ? 8 : 10);
+    unsigned long long limit = isLong ? (hex || octal ? ~0ULL : 9223372036854775807ULL)
+                                      : (hex || octal ? 0xFFFFFFFFULL : 2147483647ULL);
+    if (*end != '\0' || errno == ERANGE || v > limit) {
+        lexicalError(*end != '\0' ? "invalid digit in number" : isLong ? "long number too large"
+                                   : "integer number too large (add L for a long)", raw);
+        v = 0;
+    }
+    long long value = isLong ? (long long)v : (long long)(int)(unsigned int)v;   // 0xFFFFFFFF is -1
+    yylval.str = copyText((std::to_string(value) + (isLong ? "L" : "")).c_str());
+    return isLong ? LONG_LITERAL : INT_LITERAL;
+}
+
 /* A string or char literal may only use the escapes \n \t \r \0 \\ \" and \'.
  * Returns the number of characters the text between the quotes stands for. */
 static int checkEscapes(const char* text, int length, const char* literal) {
@@ -94,8 +128,8 @@ static int checkEscapes(const char* text, int length, const char* literal) {
 DIGIT   [0-9]
 LETTER  [A-Za-z_]
 ID      {LETTER}({LETTER}|{DIGIT})*
-INTNUM  {DIGIT}+
-REALNUM {DIGIT}+"."{DIGIT}+([eE][+-]?{DIGIT}+)?
+DIGITS  {DIGIT}([0-9_]*{DIGIT})?
+EXP     [eE][+-]?{DIGITS}
 QNAME   {ID}([ \t]*"."[ \t]*{ID})*
 WS      [ \t]
 
@@ -128,6 +162,8 @@ WS      [ \t]
  /* ----- Java program wrapper ----- */
 "class"                     { return CLASS; }
 "public"                    { return PUBLIC; }
+"private"                   { return PRIVATE; }
+"final"                     { return FINAL; }
 "static"                    { return STATIC; }
 "void"                      { return VOID; }
 "main"                      { return MAIN; }
@@ -135,6 +171,8 @@ WS      [ \t]
 
  /* ----- types ----- */
 "int"                       { return INT; }
+"long"                      { return LONG; }
+"double"                    { return DOUBLE; }
 "char"                      { return CHAR; }          /* bonus */
 "float"                     { return FLOAT; }
 "bool"                      { return BOOLEAN; }   /* manual spelling */
@@ -170,13 +208,27 @@ WS      [ \t]
                               return SCANNER_CLOSE;
                             }
 "."{WS}*"charAt"            { return CHARAT; }
+"."{WS}*"length"            { return DOT_LENGTH; }   /* m[i].length */
 "String"{WS}*"."{WS}*"valueOf"    { yylval.str = copyText("String.valueOf");   return TO_TEXT; }   /* a value as text */
 "Integer"{WS}*"."{WS}*"toString"  { yylval.str = copyText("Integer.toString"); return TO_TEXT; }        /* sc.next().charAt(0) reads a char */
 {ID}".length"{WS}*"("{WS}*")" {
-                              lexicalError("String methods are not supported (s.length() and the like)", yytext);
-                              yylval.str = copyText("0");
-                              return INT_LITERAL;
+                              yylval.str = copyText(yytext);   /* s.length(): kept as "s" */
+                              *std::strchr(yylval.str, '.') = '\0';
+                              return STR_LENGTH;
                             }
+{ID}"."{WS}*"charAt"        {
+                              yylval.str = copyText(yytext);   /* s.charAt: kept as "s" */
+                              *std::strchr(yylval.str, '.') = '\0';
+                              return STR_CHARAT;
+                            }
+"Math"{WS}*"."{WS}*"PI"     { yylval.str = copyText("3.141592653589793"); return FLOAT_LITERAL; }
+"Math"{WS}*"."{WS}*("max"|"min"|"abs"|"sqrt") {
+                              std::string name = yytext;          /* Math.max ... */
+                              yylval.str = copyText(("Math." + name.substr(name.find_last_of(". \t") + 1)).c_str());
+                              return BUILTIN;
+                            }
+"Integer"{WS}*"."{WS}*"parseInt"       { yylval.str = copyText("Integer.parseInt");   return BUILTIN; }
+"Double"{WS}*"."{WS}*"parseDouble"     { yylval.str = copyText("Double.parseDouble"); return BUILTIN; }
 {ID}".length"               {
                               /* arrays (bonus): a.length is the number of elements */
                               yylval.str = copyText(yytext);
@@ -187,8 +239,9 @@ WS      [ \t]
                               /* any other method call: reported, then passed on as a
                                * read so the parser does not add a misleading error */
                               lexicalError("unsupported method (only nextInt, nextFloat, nextDouble, "
-                                           "nextBoolean, next, nextLine and close of a Scanner, String.valueOf and "
-                                           "Integer.toString are supported)", yytext);
+                                           "nextBoolean, next, nextLine and close of a Scanner, String.valueOf, "
+                                           "Integer.toString, Integer.parseInt, Double.parseDouble, "
+                                           "Math.max/min/abs/sqrt, s.length() and s.charAt(i) are supported)", yytext);
                               yylval.str = copyText(yytext);
                               return SCANNER_READ;
                             }
@@ -204,6 +257,18 @@ WS      [ \t]
 ">="                        { return GE; }
 "&&"                        { return AND; }
 "||"                        { return OR; }
+"+="                        { return ADD_ASSIGN; }
+"-="                        { return SUB_ASSIGN; }
+"*="                        { return MUL_ASSIGN; }
+"/="                        { return DIV_ASSIGN; }
+"%="                        { return MOD_ASSIGN; }
+"&="                        { return AND_ASSIGN; }
+"|="                        { return OR_ASSIGN; }
+"^="                        { return XOR_ASSIGN; }
+"<<="                       { return SHL_ASSIGN; }
+">>="                       { return SHR_ASSIGN; }
+"<<"                        { return SHL; }
+">>"                        { return SHR; }
 "++"                        { return INC; }
 "--"                        { return DEC; }
 
@@ -227,8 +292,11 @@ WS      [ \t]
 \'(\\.|[^'\\\n])*           { lexicalError("unterminated char literal", yytext); }
 
  /* ----- literals and identifiers ----- */
-{REALNUM}                   { yylval.str = copyText(yytext); return FLOAT_LITERAL; }
-{INTNUM}                    { yylval.str = copyText(yytext); return INT_LITERAL; }
+({DIGITS}"."{DIGITS}?|"."{DIGITS}){EXP}?[fFdD]?   { return numberToken(yytext, true); }
+{DIGITS}{EXP}[fFdD]?        { return numberToken(yytext, true); }
+{DIGITS}[fFdD]              { return numberToken(yytext, true); }
+0[xX][0-9a-fA-F_]+[lL]?     { return numberToken(yytext, false); }
+{DIGITS}[lL]?               { return numberToken(yytext, false); }
 {DIGIT}+{ID}                {
                               /* Report it, then pass it on as an identifier so
                                * the parser does not add a misleading error. */
@@ -239,7 +307,7 @@ WS      [ \t]
 {ID}                        { yylval.str = copyText(yytext); return IDENT; }
 
  /* ----- single-character operators and delimiters ----- */
-[-+*/%<>=!(){}\[\];:,]      { return yytext[0]; }   /* ',' separates arguments (bonus) */
+[-+*/%<>=!(){}\[\];:,&|^~?]  { return yytext[0]; }   /* ',' separates arguments (bonus) */
 
  /* ----- anything else is an invalid token ----- */
 .                           { lexicalError("invalid character", yytext); }

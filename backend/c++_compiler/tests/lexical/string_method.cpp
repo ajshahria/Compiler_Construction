@@ -4,6 +4,6 @@ using namespace std;
 
 int main() {
     string s = "hello";
-    int n = s.length();
+    string t = s.substr(1);
     return 0;
 }

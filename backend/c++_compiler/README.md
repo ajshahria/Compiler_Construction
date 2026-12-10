@@ -31,7 +31,7 @@ source file
 | Arrays (bonus) | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `a[i]++`, `cin >> a[i];`, 2D arrays (`int m[2][3] = {{1, 2, 3}, {4, 5, 6}}; m[i][j]`), sizes from a `const int` (`int a[N];`), `sizeof(a) / sizeof(a[0])`, and arrays of strings. |
 | Types | `int`, `float`, `double` (a float), `bool`, `long long` (64 bits), `short` / `long` / `unsigned` (ints) and `const`; several variables per declaration: `int a = 1, b, c[3];` |
 | Output and input | `cout << "sum = " << x << endl;`, `std::cout`, `cin >> a >> b;` |
-| `char` and strings (beyond the manual) | `char c = 'A'; cout << c; cin >> c;`, `char name[50]; cin >> name; cout << name;`, `char s[] = "hi";`, `string s = "hi"; cin >> s; cout << s + t;`, `s == t`, `switch (c) { case 'y': ... }`. A char is a small integer (`c + 1` is an `int`; char and int assign to each other). A char array is used whole only in `cin >>` and `cout <<`, and a string initializer must fit it with its `'\0'`. `string` (or `std::string`) needs `#include <string>`; `+` joins a string with a string or a char, and `==` / `!=` compare the text. `to_string(n)` (or `std::to_string(n)`, also needs `<string>`) turns an int, float, char or bool into a string, as in `std::to_string(5) + "3"` → `"53"`. Member functions such as `s.length()` are reported as not supported. |
+| `char` and strings (beyond the manual) | `char c = 'A'; cout << c; cin >> c;`, `char name[50]; cin >> name; cout << name;`, `char s[] = "hi";`, `string s = "hi"; cin >> s; cout << s + t;`, `s == t`, `switch (c) { case 'y': ... }`. A char is a small integer (`c + 1` is an `int`; char and int assign to each other). A char array is used whole only in `cin >>` and `cout <<`, and a string initializer must fit it with its `'\0'`. `string` (or `std::string`) needs `#include <string>`; `+` joins a string with a string or a char, and `==` / `!=` compare the text. `to_string(n)` (or `std::to_string(n)`, also needs `<string>`) turns an int, float, char or bool into a string, as in `std::to_string(5) + "3"` → `"53"`. `s.length()` / `s.size()` give the length and `s[i]` reads or changes one character (`s[i] = 'x'`, `s[i] += 1`, `s[i]++`; an index out of range stops `--run`); other member functions such as `s.substr()` are reported as not supported. The library's `max(a, b)`, `min(a, b)` (both of the same type, as in C++), `abs(x)`, `fabs(x)` and `sqrt(x)`, also with `std::`, are accepted. |
 | Loops and branches (bonus) | `for`, range-based `for (int x : arr)` over an array, `do-while`, `switch` / `case` / `default`, `break`, `continue`, `return` |
 | Operators | `+ - * / %`, `< > <= >= == !=`, `&& \|\| !`, unary `-`, and (bonus) `x++`, `++x`, `x--`, `--x`, also inside expressions (`a = i++`). Compound assignments `+= -= *= /= %= &= \|= ^= <<= >>=`, `x = y = 0`, the ternary `c ? a : b`, casts `(int)x`, `int(x)`, `static_cast<double>(n)`, bitwise `& \| ^ ~ << >>`, `sizeof`, and `for (i = 0, j = n; i < j; i++, j--)`. A number works as a condition (`while (n)`, `!n`, `a && b`). Literals: `0x1F`, `017`, `1e3`, `2.5f`, `100L`. |
 
@@ -232,7 +232,7 @@ like an int and never folds a string.
 ## Tests
 
 ```bash
-make test                          # build, then run all 71 tests
+make test                          # build, then run all 73 tests
 bash tests/run_tests.sh --update   # rewrite the .expected files after an intended change
 ```
 
@@ -245,4 +245,4 @@ Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds
 | `syntax/` | 9 | bad_main, main_without_braces, main_without_type, missing_semicolon, no_main, statement_outside_main, two_mains, unbalanced, void_main |
 | `semantic/` | 13 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, range_for_errors, redeclaration, scope_violation, string_errors, to_string_errors, to_string_without_header, type_mismatch, undeclared |
 
-Current result: **71 passed, 0 failed**.
+Current result: **73 passed, 0 failed**.

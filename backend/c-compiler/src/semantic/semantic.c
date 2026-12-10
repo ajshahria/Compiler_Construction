@@ -523,6 +523,38 @@ static void check_array_argument(Expr *arg, Param *p, int index, const char *fun
     arg->by_address = 1;                  /* passed whole: param a[] */
 }
 
+/* abs(x) from <stdlib.h>, fabs(x) and sqrt(x) from <math.h>: the call's
+ * tac_name becomes "#abs" or "#sqrt" (the TAC t = abs a). Returns the
+ * result type, or TYPE_VOID when name is not one of them. */
+static Type check_library_call(Expr *e)
+{
+    const char *name = e->as.call.name;
+    int is_abs = strcmp(name, "abs") == 0;
+    if (!is_abs && strcmp(name, "fabs") != 0 && strcmp(name, "sqrt") != 0)
+        return TYPE_VOID;
+    const char *header = is_abs ? "stdlib.h" : "math.h";
+    ExprList *args = e->as.call.args;
+    for (size_t i = 0; i < args->count; i++)
+        check_expr(args->items[i]);
+    if (!header_included(header)) {
+        semantic_error(e->line, "'%s' is not declared: add #include <%s>", name, header);
+        return TYPE_ERROR;
+    }
+    if (args->count != 1) {
+        semantic_error(e->line, "function '%s' takes 1 argument(s) but %d were given", name, (int)args->count);
+        return TYPE_ERROR;
+    }
+    Type t = args->items[0]->type;
+    if (t == TYPE_ERROR)
+        return TYPE_ERROR;
+    if (!is_integer(t) && t != TYPE_FLOAT) {
+        semantic_error(e->line, "type mismatch: argument 1 of '%s' must be a number, got %s", name, with_article(t));
+        return TYPE_ERROR;
+    }
+    e->tac_name = (char *)(strcmp(name, "sqrt") == 0 ? "#sqrt" : "#abs");
+    return is_abs ? TYPE_INT : TYPE_FLOAT;
+}
+
 /* A call f(a, b): one argument of a fitting type per parameter. Returns the
  * function's return type (TYPE_VOID for a void function). */
 static Type check_call(Expr *e)
@@ -530,6 +562,9 @@ static Type check_call(Expr *e)
     const char *name = e->as.call.name;
     ExprList *args = e->as.call.args;
     Symbol *s = symtab_lookup(table, name);
+    Type library = s == NULL ? check_library_call(e) : TYPE_VOID;
+    if (library != TYPE_VOID)
+        return library;
     if (s == NULL || !s->is_function) {
         for (size_t i = 0; i < args->count; i++)
             check_expr(args->items[i]);
@@ -639,14 +674,11 @@ static void check_printf(Stmt *s)
     FormatPiece piece;
     int result;
     while ((result = format_next(format, &pos, &piece)) != 0) {
-        if (result < 0 || piece.width >= 0) {
+        if (result < 0) {
             if (piece.conversion == 0)
                 semantic_error(s->line, "printf format ends with an incomplete conversion '%%'");
-            else if (piece.width >= 0)
-                semantic_error(s->line, "unsupported conversion '%%%d%c' in printf format (a width is only supported in scanf %%Ns)",
-                               piece.width, piece.conversion);
             else
-                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%u, %%c, %%s, %%f, %%g, %%.Nf, %%lld, %%lf or %%%%)",
+                semantic_error(s->line, "unsupported conversion '%%%s%c' in printf format (use %%d, %%i, %%u, %%x, %%o, %%c, %%s, %%f, %%e, %%g, %%.Nf, %%5d, %%-5d, %%05d, %%8.2f, %%10s, %%lld, %%lf or %%%%)",
                                piece.precision >= 0 ? "." : "", piece.conversion);
             free(arrays);
             return;
@@ -675,11 +707,11 @@ static void check_printf(Stmt *s)
         } else if (c == 'c') {
             if (!is_integer(t))
                 semantic_error(s->line, "type mismatch: '%%c' in printf expects a char, got %s", with_article(t));
-        } else if ((c == 'd' || c == 'i' || c == 'u') && t == TYPE_FLOAT) {
+        } else if (strchr("diuxXo", c) != NULL && t == TYPE_FLOAT) {
             semantic_error(s->line, "type mismatch: '%%%c' in printf expects an int, got a float (use %%f)", c);
-        } else if (c == 'd' || c == 'i' || c == 'u') {
+        } else if (strchr("diuxXo", c) != NULL) {
             check_integer_length("printf", &piece, t, s->line);
-        } else if ((c == 'f' || c == 'g') && t != TYPE_FLOAT) {
+        } else if (strchr("feEg", c) != NULL && t != TYPE_FLOAT) {
             semantic_error(s->line, "type mismatch: '%%%c' in printf expects a float, got %s (use %%%s%c)",
                            c, with_article(t), t == TYPE_LONG ? "ll" : "", t == TYPE_CHAR ? 'c' : 'd');
         }
@@ -709,6 +741,13 @@ static void check_scanf(Stmt *s)
     FormatPiece piece;
     int result;
     while ((result = format_next(format, &pos, &piece)) != 0) {
+        if (result > 0 && piece.is_conversion
+            && (piece.flags || (piece.width >= 0 && piece.conversion != 's') || strchr("xXoeE", piece.conversion) != NULL)) {
+            semantic_error(s->line, "unsupported conversion '%.*s' in scanf format (use %%d, %%i, %%f, %%lf, %%lld, %%c, %%s or %%Ns)",
+                           (int)piece.length, piece.text);
+            free(arrays);
+            return;
+        }
         if (result < 0 || (piece.is_conversion && piece.precision >= 0)) {
             if (piece.conversion == 0)
                 semantic_error(s->line, "scanf format ends with an incomplete conversion '%%'");

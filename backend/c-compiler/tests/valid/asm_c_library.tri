@@ -1,0 +1,20 @@
+// flags: --asm
+// Assembly for abs, sqrt and printf widths, flags and %x.
+#include <stdio.h>
+#include <stdlib.h>
+#include <math.h>
+
+int main() {
+    int a = -7, n = 255;
+    double d = -2.25;
+    printf("%d %d\n", abs(a), abs(12));
+    printf("%.2f %.3f\n", fabs(d), sqrt(2.0));
+    printf("%g\n", sqrt(16));
+    printf("[%5d] [%-5d] [%05d] [%+d]\n", n, n, 42, 7);
+    printf("%x %X %o %#x\n", n, n, 8, n);
+    printf("[%3c]\n", 'z');
+    for (int i = 1; i <= 3; i++)
+        printf("%3d%6d\n", i, i * i * i);
+    printf("%x\n", -1);
+    return 0;
+}

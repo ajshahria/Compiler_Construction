@@ -80,6 +80,7 @@ static bool fold(const Instr& in, Operand& out) {
 static bool definesResult(Op op) {
     return op == Op::Assign || op == Op::Not || op == Op::Neg || op == Op::BitNot || op == Op::Cast ||
            op == Op::ToString || op == Op::IntToFloat ||
+           (op >= Op::Sqrt && op <= Op::CharAt) ||
            op == Op::Read || isBinaryOp(op) || op == Op::Load || op == Op::Formal;
 }
 

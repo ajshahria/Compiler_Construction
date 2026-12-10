@@ -71,8 +71,9 @@ struct AssignNode : Node {
     Node* index;        // may be null
     Node* index2;       // may be null
     bool compound;
+    bool text;          // s[i] = c into a string (set by semantic analysis)
     AssignNode(const std::string& n, Node* v, int l, Node* idx = NULL, Node* idx2 = NULL)
-        : Node(NodeKind::Assign, l), name(n), value(v), index(idx), index2(idx2), compound(false) {}
+        : Node(NodeKind::Assign, l), name(n), value(v), index(idx), index2(idx2), compound(false), text(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
@@ -227,8 +228,9 @@ struct IndexNode : Node {
     std::string name, uname;
     Node* index;
     Node* index2;
+    bool text;          // s[i] of a string: one character (set by semantic analysis)
     IndexNode(const std::string& n, Node* i, int l, Node* j = NULL)
-        : Node(NodeKind::Index, l), name(n), index(i), index2(j) {}
+        : Node(NodeKind::Index, l), name(n), index(i), index2(j), text(false) {}
     void print(std::ostream& os, int indent) const;
 };
 
