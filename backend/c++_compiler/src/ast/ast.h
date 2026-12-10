@@ -13,7 +13,8 @@ enum class NodeKind {
     Return, Switch, Print, Cout, Cin,
     Binary, Unary, IntLit, FloatLit, BoolLit, Ident,
     Index, Call, Function,     // bonus: a[i], f(x, y), int f(int x) { ... }
-    CharLit, StrLit            // 'A' and "text" (beyond the manual)
+    CharLit, StrLit,           // 'A' and "text" (beyond the manual)
+    ForEach                    // for (int x : arr) body (beyond the manual)
 };
 
 struct Node {
@@ -72,6 +73,19 @@ struct WhileNode : Node {
     Node *cond, *body, *step;
     WhileNode(Node* c, Node* b, int l, Node* s = NULL)
         : Node(NodeKind::While, l), cond(c), body(b), step(s) {}
+    void print(std::ostream& os, int indent) const;
+};
+
+// for (int x : arr) body. Only the semantic analyzer knows the array's length, so it
+// builds 'lowered', the same loop over a hidden index, which it checks and the TAC follows:
+//   { int x#i = 0; while (x#i < length) { int x = arr[x#i]; body } step x#i = x#i + 1 }
+struct ForEachNode : Node {
+    Type varType;
+    std::string var, array;
+    Node* body;
+    Node* lowered;      // set by semantic analysis
+    ForEachNode(Type t, const std::string& v, const std::string& a, Node* b, int l)
+        : Node(NodeKind::ForEach, l), varType(t), var(v), array(a), body(b), lowered(NULL) {}
     void print(std::ostream& os, int indent) const;
 };
 

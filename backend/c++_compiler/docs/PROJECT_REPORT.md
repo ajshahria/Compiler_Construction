@@ -56,7 +56,7 @@ The complete CFG, precedence table and lexical rules are in [`grammar.md`](gramm
 | `if`/`while`/`for`/`do-while` condition | bool | |
 | array index | int | |
 
-**char and strings (beyond the manual).** The manual's language has no text type, but a C++ program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A'; cin >> c; cout << c;`), char arrays (`char name[50]; cin >> name; cout << name;`, `char s[] = "hi"`) and `string` (`string s = "hi"; s + t; s == t`, which needs `#include <string>`). A char is a small integer: `c + 1` is an int, and char and int assign to each other. A char array is used whole only in `cin >>` and `cout <<`. In the TAC, constants are written `'A'` and `"text"`, `cin >> s` and `cout << s` on a char array are `reads s` and `outsa s`, and `s + t` on strings joins the text. The optimizer folds a char like an int and never folds a string. Member functions (`s.length()`) and arrays of strings are reported as not supported.
+**char and strings (beyond the manual).** The manual's language has no text type, but a C++ program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A'; cin >> c; cout << c;`), char arrays (`char name[50]; cin >> name; cout << name;`, `char s[] = "hi"`) and `string` (`string s = "hi"; s + t; s == t; to_string(n)`, which needs `#include <string>`). A char is a small integer: `c + 1` is an int, and char and int assign to each other. A char array is used whole only in `cin >>` and `cout <<`. In the TAC, constants are written `'A'` and `"text"`, `cin >> s` and `cout << s` on a char array are `reads s` and `outsa s`, `s + t` on strings joins the text, and `to_string(n)` is `t = to_string n`. The optimizer folds a char like an int and never folds a string. Member functions (`s.length()`) and arrays of strings are reported as not supported.
 
 ## 4. Compiler architecture
 
@@ -188,7 +188,7 @@ The compiler has no x86 assembly output; the C and Java compilers have `--asm`.
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **59 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **64 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

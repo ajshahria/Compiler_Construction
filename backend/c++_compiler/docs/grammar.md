@@ -66,6 +66,7 @@ simple_assign → ID '=' expr | ID '++' | ID '--' | '++' ID | '--' ID
 assign_stmt   → simple_assign ';'
 do_stmt       → 'do' stmt 'while' '(' expr ')' ';'
 for_stmt      → 'for' '(' for_init ';' for_cond ';' for_step ')' stmt
+              | 'for' '(' type ID ':' ID ')' stmt          (range-based, over an array)
 for_init      → ε | simple_assign | type ID '=' expr
 for_cond      → ε | expr                 (ε means true)
 for_step      → ε | simple_assign
@@ -119,13 +120,19 @@ expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
 `a[i]++` is rewritten to `a[i] = a[i] + 1` in the parser, like `x++`. Functions are
 generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no conflicts.
 
+A range-based `for (int x : arr) body` must name an array. The parser keeps it as a `ForEach`
+node; the semantic analyzer, which knows the array's length, rewrites it into an index loop
+`{ int x#i = 0; while (x#i < length) { int x = arr[x#i]; body } step x#i = x#i + 1 }` and checks
+that instead, so `x` must accept the element type and `break` / `continue` work as in any loop.
+The hidden index `x#i` (a `#` cannot appear in a program's names) shows in `--symtab` and the TAC.
+
 ## char and strings (beyond the manual)
 
 ```
 type          ::= ... | "char" | "string"          ("std::string" is the same token)
 declarator    ::= ... | IDENTIFIER "[" INT_LIT "]" "=" STRING_LIT
                 | IDENTIFIER "[" "]" "=" STRING_LIT
-expr          ::= ... | CHAR_LIT | STRING_LIT
+expr          ::= ... | CHAR_LIT | STRING_LIT | "to_string" "(" expr ")"   ("std::to_string" is the same token)
 case_value    ::= ... | CHAR_LIT
 cout_item     → expr | 'endl'       (a STRING_LIT or CHAR_LIT written directly is printed as text)
 ```
@@ -138,3 +145,4 @@ member functions are not supported.
 - A char is a small integer (`c + 1` is an `int`); char and int assign to each other, and `switch` takes an `int` or a `char`.
 - A char array is used whole only in `cin >> s` and `cout << s`; `char s[N] = "text"` needs N ≥ length + 1.
 - `string` needs `#include <string>`. `string + string` and `string + char` give a `string` (two literals cannot be joined); `==` and `!=` compare two strings. Arrays of strings are not supported.
+- `to_string(e)` needs `#include <string>`; `e` must be an int, float, char or bool, and the result is a `string`. It is a unary node in the AST and `t = to_string a` in the TAC. Like C++, a float gets six decimals (`to_string(2.5)` is `"2.500000"`) and a char gives its code (`to_string('3')` is `"51"`).

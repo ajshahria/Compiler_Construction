@@ -31,8 +31,8 @@ source file
 | Arrays (bonus) | `int a[5];`, `float b[] = {1.5, 2};`, `a[i] = 3;`, `a[i]++`, `cin >> a[i];`. One dimension, `int` index. |
 | Types | `int`, `float`, `bool`; one variable per declaration: `int a = 1;` |
 | Output and input | `cout << "sum = " << x << endl;`, `std::cout`, `cin >> a >> b;` |
-| `char` and strings (beyond the manual) | `char c = 'A'; cout << c; cin >> c;`, `char name[50]; cin >> name; cout << name;`, `char s[] = "hi";`, `string s = "hi"; cin >> s; cout << s + t;`, `s == t`, `switch (c) { case 'y': ... }`. A char is a small integer (`c + 1` is an `int`; char and int assign to each other). A char array is used whole only in `cin >>` and `cout <<`, and a string initializer must fit it with its `'\0'`. `string` (or `std::string`) needs `#include <string>`; `+` joins a string with a string or a char, and `==` / `!=` compare the text. Member functions such as `s.length()` and arrays of strings are reported as not supported. |
-| Loops and branches (bonus) | `for`, `do-while`, `switch` / `case` / `default`, `break`, `continue`, `return` |
+| `char` and strings (beyond the manual) | `char c = 'A'; cout << c; cin >> c;`, `char name[50]; cin >> name; cout << name;`, `char s[] = "hi";`, `string s = "hi"; cin >> s; cout << s + t;`, `s == t`, `switch (c) { case 'y': ... }`. A char is a small integer (`c + 1` is an `int`; char and int assign to each other). A char array is used whole only in `cin >>` and `cout <<`, and a string initializer must fit it with its `'\0'`. `string` (or `std::string`) needs `#include <string>`; `+` joins a string with a string or a char, and `==` / `!=` compare the text. `to_string(n)` (or `std::to_string(n)`, also needs `<string>`) turns an int, float, char or bool into a string, as in `std::to_string(5) + "3"` → `"53"`. Member functions such as `s.length()` and arrays of strings are reported as not supported. |
+| Loops and branches (bonus) | `for`, range-based `for (int x : arr)` over an array, `do-while`, `switch` / `case` / `default`, `break`, `continue`, `return` |
 | Operators | `+ - * / %`, `< > <= >= == !=`, `&& \|\| !`, unary `-`, and (bonus) `x++`, `++x`, `x--`, `--x` |
 
 Every bonus feature of manual section 14 is kept: arrays, functions, `for` / `do-while` / `switch-case`, unary operators with `++` / `--`, constant folding and dead code elimination (`--opt`), AST visualization with Graphviz (`--dot`), error recovery and the web interface.
@@ -239,7 +239,7 @@ like an int and never folds a string.
 ## Tests
 
 ```bash
-make test                          # build, then run all 59 tests
+make test                          # build, then run all 64 tests
 bash tests/run_tests.sh --update   # rewrite the .expected files after an intended change
 ```
 
@@ -247,9 +247,9 @@ Each `tests/<category>/<name>.cpp` is paired with `<name>.expected`, which holds
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 31 | arrays_functions, beginner_main, cin_float_bool, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, run_char, run_char_array, run_char_array_too_long, run_cin, run_cin_bad_input, run_string, sample_manual, string_tac, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
+| `valid/` | 33 | arrays_functions, beginner_main, cin_float_bool, dot_ast, fibonacci, floats_scopes, gcd_palindrome, global_variable, harmonic, headers_iostream, indented_include, loops_switch_bool, manual_sample_no_header, nested_control, primes, run_char, run_char_array, run_char_array_too_long, run_cin, run_cin_bad_input, run_range_for, run_string, run_to_string, sample_manual, string_tac, switch_continue_logic, temperature_collatz, textbook_for_loop, textbook_hello, textbook_if_else, textbook_sum, textbook_using_hello, textbook_using_sum |
 | `lexical/` | 9 | bad_identifier, bad_string, include_after_code, invalid_char, missing_header, string_method, unknown_header, unsupported_features, unterminated_comment |
 | `syntax/` | 9 | bad_main, main_without_braces, main_without_type, missing_semicolon, no_main, statement_outside_main, two_mains, unbalanced, void_main |
-| `semantic/` | 10 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, redeclaration, scope_violation, string_errors, type_mismatch, undeclared |
+| `semantic/` | 13 | array_function_errors, cout_without_iostream, invalid_assignment, invalid_expression, jump_errors, range_for_errors, redeclaration, scope_violation, string_errors, to_string_errors, to_string_without_header, type_mismatch, undeclared |
 
-Current result: **59 passed, 0 failed**.
+Current result: **64 passed, 0 failed**.

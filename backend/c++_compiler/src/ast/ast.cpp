@@ -89,6 +89,13 @@ void WhileNode::print(std::ostream& os, int indent) const {
     }
 }
 
+void ForEachNode::print(std::ostream& os, int indent) const {
+    pad(os, indent);
+    os << "ForEach " << typeName(varType) << " " << var << " : " << array << " (line " << line << ")\n";
+    pad(os, indent + 1); os << "Body:\n";
+    printOpt(body, os, indent + 2);
+}
+
 void DoWhileNode::print(std::ostream& os, int indent) const {
     pad(os, indent);
     os << "DoWhile (line " << line << ")\n";
@@ -199,6 +206,7 @@ static const char* dotColour(const std::string& label) {
         std::make_pair("VarDecl", "#cfe2f3"), std::make_pair("ArrayDecl", "#cfe2f3"),
         std::make_pair("Assign", "#d9ead3"), std::make_pair("AssignElement", "#d9ead3"),
         std::make_pair("If", "#fce5cd"), std::make_pair("While", "#fce5cd"), std::make_pair("DoWhile", "#fce5cd"),
+        std::make_pair("ForEach", "#fce5cd"),
         std::make_pair("Switch", "#fce5cd"), std::make_pair("Case", "#fce5cd"), std::make_pair("Default:", "#fce5cd"),
         std::make_pair("Break", "#fce5cd"), std::make_pair("Continue", "#fce5cd"), std::make_pair("Return", "#fce5cd"),
         std::make_pair("BinaryOp", "#fff2cc"), std::make_pair("UnaryOp", "#fff2cc"),

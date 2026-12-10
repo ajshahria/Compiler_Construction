@@ -102,7 +102,7 @@ public:
                 UnaryNode* u = static_cast<UnaryNode*>(n);
                 Operand a = expr(u->operand);
                 Operand t = newTemp(u->type);
-                Instr i; i.op = (u->op == "!") ? Op::Not : Op::Neg;
+                Instr i; i.op = u->op == "!" ? Op::Not : u->op == "to_string" ? Op::ToString : Op::Neg;
                 i.result = t; i.a = a; i.ty = a.ty;
                 emit(i);
                 return t;
@@ -239,6 +239,9 @@ public:
                 emitLabel(lEnd);
                 break;
             }
+            case NodeKind::ForEach:     // the index loop built by the semantic analyzer
+                stmt(static_cast<ForEachNode*>(n)->lowered);
+                break;
             case NodeKind::DoWhile: {
                 // L1: body; [Lc:] cond; ifFalse -> L2; goto L1; L2:
                 DoWhileNode* d = static_cast<DoWhileNode*>(n);
@@ -451,6 +454,7 @@ std::string instrStr(const Instr& i) {
         case Op::Assign:     ss << operandStr(i.result) << " = " << operandStr(i.a); break;
         case Op::Not:        ss << operandStr(i.result) << " = !" << operandStr(i.a); break;
         case Op::Neg:        ss << operandStr(i.result) << " = -" << operandStr(i.a); break;
+        case Op::ToString:   ss << operandStr(i.result) << " = to_string " << operandStr(i.a); break;
         case Op::IntToFloat: ss << operandStr(i.result) << " = (float) " << operandStr(i.a); break;
         case Op::Label:      ss << i.label << ":"; break;
         case Op::Goto:       ss << "goto " << i.label; break;

@@ -1,0 +1,9 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+Semantic error [line 7]: range-based for needs an array: 'n' is not an array
+Semantic error [line 8]: undeclared variable 'missing'
+Semantic error [line 9]: type mismatch: cannot initialize bool 'b' with a value of type int
+Semantic error [line 10]: undeclared variable 'y'
+Compilation failed: 4 semantic error(s).

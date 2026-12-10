@@ -7,7 +7,8 @@
 //
 // Beyond the manual: char, char arrays and string. A char array is used whole only in
 // cin >> s and cout << s; 'char s[10] = "hi"' must fit (with its '\0'); string needs
-// #include <string>; string + string/char joins the text and string == / != compares it.
+// #include <string>; string + string/char joins the text and string == / != compares it;
+// to_string(n) turns an int, float, char or bool into a string (needs #include <string>).
 //
 // Bonus (manual section 14):
 //   arrays    - a positive size and at most that many initial values; an array is only
@@ -214,7 +215,12 @@ static Type checkExpr(Node* n) {
             UnaryNode* u = static_cast<UnaryNode*>(n);
             Type o = checkExpr(u->operand);
             if (o == TY_ERROR) break;
-            if (u->op == "!") {
+            if (u->op == "to_string") {         // std::to_string(n): the number as text
+                if (!hasHeader("string")) err(u->line, "'to_string' is not declared: add #include <string>");
+                else if (!isNumeric(o) && o != TY_BOOL)
+                    err(u->line, std::string("invalid argument to 'to_string': ") + typeName(o) + " (needs a number)");
+                else t = TY_STRING;
+            } else if (u->op == "!") {
                 if (o != TY_BOOL) err(u->line, std::string("invalid operand to '!': ") + typeName(o) + " (needs bool)");
                 else t = TY_BOOL;
             } else {
@@ -321,6 +327,28 @@ static void checkReturn(ReturnNode* r) {
         err(r->line, "function '" + name + "' returns " + typeName(want) + ", found " + typeName(t));
 }
 
+// for (int x : arr) body: builds the index loop described in ast.h (NULL if arr is not an array).
+static Node* lowerForEach(ForEachNode* f) {
+    Symbol* s = resolve(f->array, f->line);
+    if (!s) return NULL;
+    if (s->isFunction || s->length == 0) {
+        err(f->line, "range-based for needs an array: '" + f->array + "' is not an array");
+        return NULL;
+    }
+    int l = f->line;
+    std::string idx = f->var + "#i";            // '#' keeps it apart from the program's names
+    BlockNode* body = new BlockNode(NodeKind::Block, l);
+    body->stmts.push_back(new VarDeclNode(f->varType, f->var, new IndexNode(f->array, new IdentNode(idx, l), l), l));
+    body->stmts.push_back(f->body);
+    BlockNode* loop = new BlockNode(NodeKind::Block, l);
+    loop->stmts.push_back(new VarDeclNode(TY_INT, idx, new IntLitNode(0, l), l));
+    loop->stmts.push_back(new WhileNode(new BinaryNode("<", new IdentNode(idx, l), new IntLitNode(s->length, l), l),
+                                        body, l,
+                                        new AssignNode(idx, new BinaryNode("+", new IdentNode(idx, l),
+                                                                           new IntLitNode(1, l), l), l)));
+    return loop;
+}
+
 static void checkStmt(Node* n) {
     if (!n) return;
     switch (n->kind) {
@@ -420,6 +448,12 @@ static void checkStmt(Node* n) {
             checkStmt(w->body);
             loopDepth--;
             checkStmt(w->step);
+            break;
+        }
+        case NodeKind::ForEach: {
+            ForEachNode* f = static_cast<ForEachNode*>(n);
+            f->lowered = lowerForEach(f);
+            checkStmt(f->lowered);
             break;
         }
         case NodeKind::DoWhile: {

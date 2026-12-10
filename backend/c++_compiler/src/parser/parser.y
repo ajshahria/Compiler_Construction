@@ -11,12 +11,13 @@
  *
  * Shorthand is rewritten into core nodes right here in the parser:
  *   x++ / ++x  ->  x = x + 1      a[i]++  ->  a[i] = a[i] + 1      for(i;c;s) b  ->  { i; while(c) b step s }
+ * for (int x : arr) b  ->  a ForEach node, lowered to an index loop by the semantic analyzer.
  * Kept minimal: no ?:, no += -= *= /=, no double/long/short/const, one variable per declaration.
  *
  * Bonus: one-dimensional arrays (int a[5]; int b[] = {1, 2}; a[i]) and functions
  * (int f(int x) { ... }, void g() { ... }, calls f(1) as expressions or statements).
  * Beyond the manual: char ('A'), char arrays (char s[10] = "hi"; cin >> s; cout << s)
- * and std::string (string s = "hi"; s + t; s == t). A literal "text" or 'c' written
+ * and std::string (string s = "hi"; s + t; s == t; to_string(n)). A literal "text" or 'c' written
  * directly in a cout chain stays a plain text item.
  */
 %{
@@ -117,7 +118,7 @@ static Node* finishDecl(Type t, Node* decl) {
 
 %token KW_INT KW_FLOAT KW_BOOL KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
 %token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
-%token KW_MAIN KW_VOID KW_CHAR KW_STRING
+%token KW_MAIN KW_VOID KW_CHAR KW_STRING KW_TO_STRING
 %token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
 %token <ival> INT_LIT CHAR_LIT
 %token <fval> FLOAT_LIT
@@ -295,6 +296,9 @@ for_stmt
             outer->stmts.push_back(new WhileNode($5, $9, @1.first_line, $7));
             $$ = outer;
         }
+    /* range-based for over an array: for (int x : arr) body */
+    | KW_FOR '(' type IDENTIFIER ':' IDENTIFIER ')' stmt
+        { $$ = new ForEachNode($3, $4, $6, $8, @1.first_line); free($4); free($6); }
     ;
 
 for_init
@@ -404,6 +408,7 @@ expr
     | STRING_LIT                { $$ = new StrLitNode($1, @1.first_line); free($1); }
     | IDENTIFIER                { $$ = new IdentNode($1, @1.first_line); free($1); }
     | IDENTIFIER '[' expr ']'   { $$ = new IndexNode($1, $3, @1.first_line); free($1); }
+    | KW_TO_STRING '(' expr ')' { $$ = new UnaryNode("to_string", $3, @1.first_line); }
     | IDENTIFIER '(' call_args ')'
                                 { $3->name = $1; $3->line = @1.first_line; $$ = $3; free($1); }
     ;
