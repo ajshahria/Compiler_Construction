@@ -52,7 +52,7 @@ The complete CFG, precedence table and lexical rules are in [`language-grammar.m
 | `if`/`while`/`for`/`do-while` condition | boolean | |
 | `switch` selector | int or boolean; each case label must have the same type | |
 
-**char and String (beyond the manual).** The manual's language has no text type, but a Java program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A';`, `case 'y':`), `String` (`String s = "hi";`), `+` joining a `String` with any value, `String.valueOf(x)` and `Integer.toString(n)` (a value as text, written in the TAC as `t = "" + x`), and the Scanner reads `next()`, `nextLine()` and `next().charAt(0)`. A char is a small integer: `c + 1` is an int, a char may be stored in an int, and an int goes into a char only as a literal. String `==` is an error, because Java compares strings with `.equals()`, which is not supported; `s.length()` is not supported either. In the TAC a String read is `read s`, `nextLine()` is `readl s` and `next().charAt(0)` is `readc c`. `--asm` refuses strings.
+**char and String (beyond the manual).** The manual's language has no text type, but a Java program that asks for a name needs one, so the compiler also accepts `char` (`char c = 'A';`, `case 'y':`), `String` (`String s = "hi";`), `+` joining a `String` with any value, `String.valueOf(x)` and `Integer.toString(n)` (a value as text, written in the TAC as `t = "" + x`), and the Scanner reads `next()`, `nextLine()` and `next().charAt(0)`. A char is a small integer: `c + 1` is an int, a char may be stored in an int, and an int goes into a char only as a literal. String `==` is an error, because Java compares strings with `.equals()`, which is not supported. `s.length()` and `s.charAt(i)` are `t = len s` and `t = charAt s i` in the TAC; `Math.max/min/abs/sqrt` are `t = max a b` and the like, and `Integer.parseInt(s)` is `t = (int) s`. In the TAC a String read is `read s`, `nextLine()` is `readl s` and `next().charAt(0)` is `readc c`. `--asm` refuses strings.
 
 ## 4. Compiler architecture
 
@@ -185,7 +185,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **60 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **62 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

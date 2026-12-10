@@ -212,10 +212,23 @@ WS      [ \t]
 "String"{WS}*"."{WS}*"valueOf"    { yylval.str = copyText("String.valueOf");   return TO_TEXT; }   /* a value as text */
 "Integer"{WS}*"."{WS}*"toString"  { yylval.str = copyText("Integer.toString"); return TO_TEXT; }        /* sc.next().charAt(0) reads a char */
 {ID}".length"{WS}*"("{WS}*")" {
-                              lexicalError("String methods are not supported (s.length() and the like)", yytext);
-                              yylval.str = copyText("0");
-                              return INT_LITERAL;
+                              yylval.str = copyText(yytext);   /* s.length(): kept as "s" */
+                              *std::strchr(yylval.str, '.') = '\0';
+                              return STR_LENGTH;
                             }
+{ID}"."{WS}*"charAt"        {
+                              yylval.str = copyText(yytext);   /* s.charAt: kept as "s" */
+                              *std::strchr(yylval.str, '.') = '\0';
+                              return STR_CHARAT;
+                            }
+"Math"{WS}*"."{WS}*"PI"     { yylval.str = copyText("3.141592653589793"); return FLOAT_LITERAL; }
+"Math"{WS}*"."{WS}*("max"|"min"|"abs"|"sqrt") {
+                              std::string name = yytext;          /* Math.max ... */
+                              yylval.str = copyText(("Math." + name.substr(name.find_last_of(". \t") + 1)).c_str());
+                              return BUILTIN;
+                            }
+"Integer"{WS}*"."{WS}*"parseInt"       { yylval.str = copyText("Integer.parseInt");   return BUILTIN; }
+"Double"{WS}*"."{WS}*"parseDouble"     { yylval.str = copyText("Double.parseDouble"); return BUILTIN; }
 {ID}".length"               {
                               /* arrays (bonus): a.length is the number of elements */
                               yylval.str = copyText(yytext);
@@ -226,8 +239,9 @@ WS      [ \t]
                               /* any other method call: reported, then passed on as a
                                * read so the parser does not add a misleading error */
                               lexicalError("unsupported method (only nextInt, nextFloat, nextDouble, "
-                                           "nextBoolean, next, nextLine and close of a Scanner, String.valueOf and "
-                                           "Integer.toString are supported)", yytext);
+                                           "nextBoolean, next, nextLine and close of a Scanner, String.valueOf, "
+                                           "Integer.toString, Integer.parseInt, Double.parseDouble, "
+                                           "Math.max/min/abs/sqrt, s.length() and s.charAt(i) are supported)", yytext);
                               yylval.str = copyText(yytext);
                               return SCANNER_READ;
                             }

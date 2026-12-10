@@ -227,8 +227,9 @@ struct IndexNode : Node {
     std::string name, uname;
     Node* index;
     Node* index2;
+    bool text;          // s[i] of a string: one character (set by semantic analysis)
     IndexNode(const std::string& n, Node* i, int l, Node* j = NULL)
-        : Node(NodeKind::Index, l), name(n), index(i), index2(j) {}
+        : Node(NodeKind::Index, l), name(n), index(i), index2(j), text(false) {}
     void print(std::ostream& os, int indent) const;
 };
 

@@ -147,6 +147,11 @@ ISUF    ([uU]([lL]|"ll"|"LL")?|([lL]|"ll"|"LL")[uU]?)
                 std::string("invalid identifier '") + yytext + "' (cannot start with a digit)");
 }
 
+"std::"("max"|"min"|"abs"|"fabs"|"sqrt") {   /* std::max(a, b): the same as max(a, b) */
+    yylval.sval = strdup(yytext + 5);
+    TOK(IDENTIFIER);
+}
+
 {LETTER}({LETTER}|{DIGIT})* {
     yylval.sval = strdup(yytext);
     TOK(IDENTIFIER);
@@ -185,8 +190,10 @@ ISUF    ([uU]([lL]|"ll"|"LL")?|([lL]|"ll"|"LL")[uU]?)
 
 [+\-*/%<>=!(){};:,\[\]&|^~?]  { return tok(yytext[0], yytext); }   /* [ ] arrays (bonus) */
 
+"."("length"|"size")[ \t]*"("[ \t]*")"  { TOK(STR_LEN); }   /* s.length(), s.size() */
+
 "."{LETTER}({LETTER}|{DIGIT})*  {
-    /* s.length(), s.size(), ...: member functions (string methods) are left out */
+    /* s.substr(), s.find(), ...: other member functions (string methods) are left out */
     g_lastLexErrorLine = yylineno;
     reportError(PH_LEXICAL, yylineno, std::string("member functions such as '") + yytext +
                 "()' are not supported in this language (no string methods)");

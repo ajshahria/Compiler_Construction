@@ -258,6 +258,8 @@ static Spec spec(const char* type, int dims, int isFinal) {
 %token CHAR CHARAT                 /* char, sc.next().charAt(0) (bonus) */
 %token <str> STRING_LITERAL CHAR_LITERAL   /* "text" and 'c', quotes kept (bonus) */
 %token <str> TO_TEXT               /* String.valueOf / Integer.toString (the text is the name) */
+%token <str> BUILTIN               /* Math.max, Integer.parseInt ... (the text is the name) */
+%token <str> STR_LENGTH STR_CHARAT /* s.length() and s.charAt (the text is the string's name) */
 
 %type <type> type compound_op
 %type <spec> var_type
@@ -555,6 +557,14 @@ expression
     | SCANNER_READ '(' ')' CHARAT '(' INT_LITERAL ')'
         { $$ = makeNode("read", $1, @1.first_line, makeNode("literal", $6, @6.first_line)); std::free($1); std::free($6); }
     | TO_TEXT '(' expression ')'             { $$ = makeNode("to_text", $1, @1.first_line, $3); std::free($1); }
+    /* Math.sqrt(x), Math.max(a, b), Integer.parseInt(s), s.length(), s.charAt(i) */
+    | BUILTIN '(' expression ')'             { $$ = makeNode("builtin", $1, @1.first_line, $3); std::free($1); }
+    | BUILTIN '(' expression ',' expression ')'
+        { $$ = makeNode("builtin", $1, @1.first_line, $3, $5); std::free($1); }
+    | STR_LENGTH
+        { $$ = makeNode("builtin", "length", @1.first_line, makeNode("id", $1, @1.first_line)); std::free($1); }
+    | STR_CHARAT '(' expression ')'
+        { $$ = makeNode("builtin", "charAt", @1.first_line, makeNode("id", $1, @1.first_line), $3); std::free($1); }
     | LENGTH                                 { $$ = makeNode("length", $1, @1.first_line); std::free($1); }
     /* m[i].length: the length of a row of a 2D array */
     | IDENT '[' expression ']' DOT_LENGTH    { $$ = makeNode("row_length", $1, @1.first_line, $3); std::free($1); }

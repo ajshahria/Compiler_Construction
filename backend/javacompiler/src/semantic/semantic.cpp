@@ -339,6 +339,43 @@ Type checkToText(Node* n) {
     return Type::String;
 }
 
+/* Math.sqrt/abs/max/min, Integer.parseInt, Double.parseDouble, s.length()
+ * and s.charAt(i). tacName becomes the TAC's function (t = max a b) or,
+ * for a parse, its cast (t = (int) s). */
+Type checkBuiltin(Node* n) {
+    const std::string& name = n->text;
+    bool twoArgs = name == "Math.max" || name == "Math.min" || name == "charAt";
+    std::string shown = name == "length" || name == "charAt" ? "String." + name : name;
+    if (n->children.size() != (twoArgs ? 2u : 1u)) {
+        semanticError(n->line, "invalid call: " + shown + " takes " + (twoArgs ? "2 arguments" : "1 argument"));
+        return Type::Error;
+    }
+    std::vector<Type> args;
+    for (Node* child : n->children) args.push_back(checkExpr(child));
+    for (Type t : args) if (t == Type::Error) return Type::Error;
+    bool text = name == "length" || name == "charAt" || name == "Integer.parseInt" || name == "Double.parseDouble";
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        bool wantsText = text && i == 0;
+        bool ok = wantsText ? args[i] == Type::String
+                : name == "charAt" ? args[i] == Type::Int || args[i] == Type::Char
+                : args[i] != Type::String && args[i] != Type::Bool;
+        if (!ok) {
+            semanticError(n->line, "invalid call: " + shown + " needs " +
+                                   (wantsText ? std::string("a String") : name == "charAt" ? "an int index" : "a number") +
+                                   ", got " + withArticle(args[i]));
+            return Type::Error;
+        }
+    }
+    if (name == "Integer.parseInt")   { n->tacName = "(int)";   return Type::Int; }
+    if (name == "Double.parseDouble") { n->tacName = "(float)"; return Type::Float; }
+    if (name == "length")             { n->tacName = "len";     return Type::Int; }
+    if (name == "charAt")             { n->tacName = "charAt";  return Type::Char; }
+    n->tacName = name.substr(5);           // Math.max -> max
+    if (name == "Math.sqrt") return Type::Float;
+    if (name == "Math.abs")  return args[0] == Type::Char ? Type::Int : args[0];
+    return promote(args[0], args[1]);
+}
+
 /* f(a, b): one argument of a fitting type per parameter. Returns the
  * method's return type (Type::Void for a void method). */
 Type checkCall(Node* n) {
@@ -535,6 +572,7 @@ Type checkExpr(Node* n) {
     }
     if (n->kind == "unary") return checkUnary(n);
     if (n->kind == "to_text") return checkToText(n);
+    if (n->kind == "builtin") return checkBuiltin(n);
     if (n->kind == "binary") return checkBinary(n);
     if (n->kind == "index") {
         const SymbolInfo* info = useArray(n);

@@ -123,6 +123,7 @@ int backEnd(const std::string& tac, Mode mode, std::ostream& out) {
         v.function = d.function.empty() ? nullptr : d.function.c_str();
         vars.push_back(v);
     }
+    tac_java_style = 1;              // print shows a whole float as 5.0
     char error[256];
     TacProgram* program = tac_build(tac.c_str(), vars.data(), static_cast<int>(vars.size()),
                                     error, sizeof error);

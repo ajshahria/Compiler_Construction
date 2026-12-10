@@ -250,6 +250,7 @@ struct TypeSpec { Type t; int size; bool isConst; };
 %token <ival> KW_INT KW_FLOAT KW_BOOL KW_CHAR KW_STRING   /* the value: the size in bytes */
 %token KW_IF KW_ELSE KW_WHILE KW_PRINT KW_TRUE KW_FALSE
 %token KW_FOR KW_DO KW_SWITCH KW_CASE KW_DEFAULT KW_BREAK KW_CONTINUE KW_RETURN
+%token STR_LEN                     /* .length() / .size() after a string's name */
 %token KW_MAIN KW_VOID KW_TO_STRING KW_CONST KW_SIZEOF KW_STATIC_CAST
 %token KW_COUT KW_CIN KW_ENDL SHL SHR INC DEC
 %token <ival> INT_LIT LONG_LIT CHAR_LIT ASSIGN_OP
@@ -631,6 +632,7 @@ expr
     | STRING_LIT                { $$ = new StrLitNode($1, @1.first_line); free($1); }
     | lvalue                    { $$ = $1; }
     | KW_TO_STRING '(' expr ')' { $$ = new UnaryNode("to_string", $3, @1.first_line); }
+    | IDENTIFIER STR_LEN        { $$ = new UnaryNode("len", new IdentNode($1, @1.first_line), @1.first_line); free($1); }
     | IDENTIFIER '(' call_args ')'
                                 { $3->name = $1; $3->line = @1.first_line; $$ = $3; free($1); }
     ;

@@ -46,7 +46,7 @@ $(BUILD)/lex.yy.c: src/lexer/lexer.l $(BUILD)/parser.tab.h | $(BUILD)
 	$(FLEX) -o$@ src/lexer/lexer.l
 
 $(TARGET): $(SOURCES) $(GENERATED) $(HEADERS)
-	$(CC) $(CFLAGS) -o $@ $(SOURCES) $(GENERATED)
+	$(CC) $(CFLAGS) -o $@ $(SOURCES) $(GENERATED) -lm
 
 test: $(TARGET)
 	sh tests/run_tests.sh

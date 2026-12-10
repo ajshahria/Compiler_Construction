@@ -33,7 +33,8 @@ source file
 | Operators | `i++`, `i--` | |
 | Imports | `import java.util.Scanner;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
 | Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`), `nextBoolean`, and for text `next()` (one word), `nextLine()` (the rest of the line) and `next().charAt(0)` (one char). `sc.close();` is accepted and does nothing. A read must be the whole right side of `=`, and its type must match the variable. |
-| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. `String.valueOf(x)` turns any value into a `String` (`String.valueOf(5) + "3"` is `"53"`), and `Integer.toString(n)` turns an `int` into one (a char gives its code: `Integer.toString('3')` is `"51"`). String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as is `s.length()`. `--asm` does not support strings. |
+| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. `String.valueOf(x)` turns any value into a `String` (`String.valueOf(5) + "3"` is `"53"`), and `Integer.toString(n)` turns an `int` into one (a char gives its code: `Integer.toString('3')` is `"51"`). `s.length()` and `s.charAt(i)` work on a `String` variable. String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported). `--asm` does not support strings. |
+| Library | `Math.max(a, b)`, `Math.min(a, b)`, `Math.abs(x)`, `Math.sqrt(x)`, `Math.PI`, `Integer.parseInt(s)`, `Double.parseDouble(s)` | In the TAC: `t = max a b`, `t = sqrt x`, `t = (int) s`. A text that is not a number stops `--run` with a runtime error (Java's NumberFormatException). `System.out.println` of a whole `double` prints `5.0`, as Java does. |
 | Java rule | `int total; total = total + 1;` | A variable must be given a value before it is used ("might not have been initialized"). |
 
 The full grammar of the core language (BNF, precedence table, dangling-else rule, lexical rules and error recovery) is in [`docs/language-grammar.md`](docs/language-grammar.md).
@@ -196,7 +197,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 60 tests
+make test                          # build, then run all 62 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -209,4 +210,4 @@ Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first 
 | `syntax/` | 5 | missing_class, missing_main, missing_parenthesis, missing_semicolon, multiple_errors |
 | `semantic/` | 15 | array_method_errors, break_outside_loop, close_errors, enhanced_for_errors, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, string_errors, to_text_errors, type_mismatch, undeclared, uninitialized |
 
-Current result: **60 passed, 0 failed**.
+Current result: **62 passed, 0 failed**.

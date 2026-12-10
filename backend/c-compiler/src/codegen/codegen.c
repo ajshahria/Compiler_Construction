@@ -309,6 +309,14 @@ static char *gen_incdec(Expr *e)
 static char *gen_call(Expr *e, int want_value)
 {
     ExprList *args = e->as.call.args;
+    if (e->tac_name != NULL && e->tac_name[0] == '#') {   /* abs, fabs, sqrt: t = abs a */
+        int is_int = strcmp(e->as.call.name, "abs") == 0;      /* abs(2.5) is abs(2) in C */
+        char *value = gen_converted(args->items[0], is_int ? TYPE_INT : TYPE_FLOAT);
+        char *result = new_temp();
+        emit("%s = %s %s\n", result, e->tac_name + 1, value);
+        free(value);
+        return result;
+    }
     char **addresses = malloc((args->count ? args->count : 1) * sizeof *addresses);
     if (addresses == NULL) {
         perror("out of memory");
@@ -391,7 +399,9 @@ static void gen_printf(Stmt *s)
             text_length = 0;
         }
         char *address = gen_expr(args->items[next_arg++]);   /* %s: the char array's name */
-        if (piece.conversion == 'f')
+        if (piece.flags || piece.width >= 0 || strchr("xXoeE", piece.conversion) != NULL)
+            emit("outfmt %s %.*s\n", address, (int)piece.length, piece.text);   /* %-5d %x %8.2f ... */
+        else if (piece.conversion == 'f')
             emit("outf %s %d\n", address, piece.precision < 0 ? 6 : piece.precision);
         else if (piece.conversion == 'c')
             emit("outc %s\n", address);

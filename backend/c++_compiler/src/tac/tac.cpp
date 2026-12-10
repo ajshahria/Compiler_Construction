@@ -44,6 +44,18 @@ public:
     // A call: every argument first (an argument may itself contain a call), then the params.
     // A reference argument passes its variable (or element: array and index), an array argument the array.
     Operand call(CallNode* c, Type type, bool wantValue, const SymbolTable& table) {
+        if (!c->label.empty() && c->label[0] == '#') {     // max(a, b), abs(x), sqrt(x): one instruction
+            const std::string& name = c->name;
+            Instr i;
+            i.op = name == "sqrt" ? Op::Sqrt : name == "max" ? Op::Max : name == "min" ? Op::Min : Op::Abs;
+            i.a = expr(c->args[0]);
+            if (name == "sqrt" || name == "fabs") i.a = toFloat(i.a);
+            if (c->args.size() > 1) i.b = expr(c->args[1]);
+            i.ty = type;
+            i.result = newTemp(type);
+            emit(i);
+            return i.result;
+        }
         const Symbol* f = NULL;
         const std::vector<Symbol>& all = table.allSymbols();
         for (size_t i = 0; i < all.size(); i++)
@@ -190,7 +202,7 @@ public:
                     return t;
                 }
                 Operand t = newTemp(u->type);
-                Instr i; i.op = u->op == "!" ? Op::Not : u->op == "to_string" ? Op::ToString
+                Instr i; i.op = u->op == "!" ? Op::Not : u->op == "to_string" ? Op::ToString : u->op == "len" ? Op::StrLen
                               : u->op == "~" ? Op::BitNot : Op::Neg;
                 i.result = t; i.a = a; i.ty = a.ty;
                 emit(i);
@@ -202,6 +214,12 @@ public:
                 IndexNode* x = static_cast<IndexNode*>(n);
                 Operand i = indexes.count(x->index) ? indexes[x->index] : expr(x->index);
                 Operand t = newTemp(x->type);
+                if (x->text) {                  // s[i]: one character of a string
+                    Instr in; in.op = Op::CharAt; in.result = t; in.a = Operand::var(x->uname, TY_STRING); in.b = i;
+                    in.ty = TY_CHAR;
+                    emit(in);
+                    return t;
+                }
                 Instr in; in.op = Op::Load; in.result = t; in.a = Operand::var(x->uname, x->type); in.b = i;
                 in.ty = x->type;
                 emit(in);
@@ -551,6 +569,12 @@ std::string instrStr(const Instr& i) {
         case Op::BitNot:     ss << operandStr(i.result) << " = ~" << operandStr(i.a); break;
         case Op::Cast:       ss << operandStr(i.result) << " = (" << typeName(i.ty) << ") " << operandStr(i.a); break;
         case Op::ToString:   ss << operandStr(i.result) << " = to_string " << operandStr(i.a); break;
+        case Op::Sqrt:       ss << operandStr(i.result) << " = sqrt " << operandStr(i.a); break;
+        case Op::Abs:        ss << operandStr(i.result) << " = abs " << operandStr(i.a); break;
+        case Op::StrLen:     ss << operandStr(i.result) << " = len " << operandStr(i.a); break;
+        case Op::Max:        ss << operandStr(i.result) << " = max " << operandStr(i.a) << " " << operandStr(i.b); break;
+        case Op::Min:        ss << operandStr(i.result) << " = min " << operandStr(i.a) << " " << operandStr(i.b); break;
+        case Op::CharAt:     ss << operandStr(i.result) << " = " << operandStr(i.a) << "[" << operandStr(i.b) << "]"; break;
         case Op::IntToFloat: ss << operandStr(i.result) << " = (float) " << operandStr(i.a); break;
         case Op::Label:      ss << i.label << ":"; break;
         case Op::Goto:       ss << "goto " << i.label; break;

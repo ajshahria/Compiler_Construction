@@ -221,6 +221,15 @@ private:
             return temp;
         }
 
+        // Math.max(a, b) becomes t = max a b; Integer.parseInt(s) t = (int) s.
+        if (node->kind == "builtin") {
+            std::string args;
+            for (Node* child : node->children) args += " " + generateExpression(child);
+            std::string temp = newTemp();
+            out << temp << " = " << node->tacName << args << '\n';
+            return temp;
+        }
+
         // String.valueOf(x) is "" + x in Java, so it becomes t = "" + x.
         // Integer.toString(c) on a char first takes its code: t = c + 0.
         if (node->kind == "to_text") {

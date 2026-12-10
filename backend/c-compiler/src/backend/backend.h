@@ -25,7 +25,12 @@
  * string; x = a + b with a string operand joins the two as text.
  * Bitwise operators and casts:
  *     x = a & b  (also | ^ << >>)     x = ~ a     x = (int) a
- * (cast types: int, float, bool, char, long). TAC_LONG is a 64-bit integer;
+ * (cast types: int, float, bool, char, long; (int) s and (float) s read a
+ * number from string s). Built-in functions:
+ *     x = sqrt a     x = abs a     x = len s     (length of string s)
+ *     x = max a b    x = min a b   x = charAt s i (character i of string s)
+ *     outfmt a %-5d  (printf with flags, width or %x %o %e: one conversion)
+ * TAC_LONG is a 64-bit integer;
  * a long constant is written with an L (5L), as is any integer constant too
  * big for an int. An array parameter passes the array itself:
  *     param a[]        formal b[]     (b then names the caller's array)
@@ -60,6 +65,10 @@ typedef struct {
 } TacVar;
 
 typedef struct TacProgram TacProgram;
+
+/* Set by the Java compiler: print shows a whole float as 5.0, as Java does
+ * (the C compiler leaves it 0: print uses %g). */
+extern int tac_java_style;
 
 /* Reads TAC text. Returns NULL and writes a message into `error` (if not NULL)
  * when a line cannot be read. */

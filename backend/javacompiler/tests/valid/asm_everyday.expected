@@ -5,6 +5,8 @@ exit 0
     .asciz "%d\n"
 .Lfmt_float:
     .asciz "%g\n"
+.Lfmt_float1:
+    .asciz "%.1f\n"
 .Lfmt_str:
     .asciz "%s\n"
 .Lstr_true:
@@ -13,6 +15,8 @@ exit 0
     .asciz "false"
 .LF0:
     .float 3
+.LF1:
+    .float 10000000
 _v_m:
     .long 0
 _v_m.length:
@@ -216,9 +220,23 @@ _main:
     call    _printf
     addl    $8, %esp
     # print f
-    subl    $12, %esp
-    movl    $.Lfmt_float, (%esp)
     flds    _v_f
+    movl    $.Lfmt_float, %ecx
+    fld     %st(0)
+    frndint
+    fucomip %st(1), %st
+    jne     .Lpf1
+    jp      .Lpf1
+    fld     %st(0)
+    fabs
+    flds    .LF1
+    fucomip %st(1), %st
+    fstp    %st(0)
+    jbe     .Lpf1
+    movl    $.Lfmt_float1, %ecx
+.Lpf1:
+    subl    $12, %esp
+    movl    %ecx, (%esp)
     fstpl   4(%esp)
     call    _printf
     addl    $12, %esp
