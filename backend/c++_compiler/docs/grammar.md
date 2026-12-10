@@ -125,7 +125,7 @@ generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no 
 type          ::= ... | "char" | "string"          ("std::string" is the same token)
 declarator    ::= ... | IDENTIFIER "[" INT_LIT "]" "=" STRING_LIT
                 | IDENTIFIER "[" "]" "=" STRING_LIT
-expr          ::= ... | CHAR_LIT | STRING_LIT
+expr          ::= ... | CHAR_LIT | STRING_LIT | "to_string" "(" expr ")"   ("std::to_string" is the same token)
 case_value    ::= ... | CHAR_LIT
 cout_item     → expr | 'endl'       (a STRING_LIT or CHAR_LIT written directly is printed as text)
 ```
@@ -138,3 +138,4 @@ member functions are not supported.
 - A char is a small integer (`c + 1` is an `int`); char and int assign to each other, and `switch` takes an `int` or a `char`.
 - A char array is used whole only in `cin >> s` and `cout << s`; `char s[N] = "text"` needs N ≥ length + 1.
 - `string` needs `#include <string>`. `string + string` and `string + char` give a `string` (two literals cannot be joined); `==` and `!=` compare two strings. Arrays of strings are not supported.
+- `to_string(e)` needs `#include <string>`; `e` must be an int, float, char or bool, and the result is a `string`. It is a unary node in the AST and `t = to_string a` in the TAC. Like C++, a float gets six decimals (`to_string(2.5)` is `"2.500000"`) and a char gives its code (`to_string('3')` is `"51"`).

@@ -15,6 +15,7 @@ enum class Op {
     Lt, Gt, Le, Ge, Eq, Ne,
     And, Or,       // bool operands
     Not, Neg,      // unary
+    ToString,      // result = to_string a   (beyond the manual: a number as text)
     IntToFloat,    // result = (float) a
     Label,         // label:
     Goto,          // goto label

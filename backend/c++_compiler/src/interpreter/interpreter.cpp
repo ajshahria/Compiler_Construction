@@ -238,6 +238,14 @@ private:
                 set(in.result, v.ty == TY_FLOAT ? makeFloat(-v.f) : makeInt(-v.i));
                 break;
             }
+            case Op::ToString: {               // like C++: a float gets six decimals ("%f")
+                Val v = get(in.a);
+                char buf[64];
+                if (v.ty == TY_FLOAT) snprintf(buf, sizeof buf, "%f", v.f);
+                else snprintf(buf, sizeof buf, "%ld", v.i);
+                set(in.result, makeString(buf));
+                break;
+            }
             case Op::IntToFloat: set(in.result, makeFloat(asFloat(get(in.a)))); break;
             case Op::Label: break;
             case Op::Goto: return jump(in.label);

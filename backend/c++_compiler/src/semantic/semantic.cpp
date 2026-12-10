@@ -7,7 +7,8 @@
 //
 // Beyond the manual: char, char arrays and string. A char array is used whole only in
 // cin >> s and cout << s; 'char s[10] = "hi"' must fit (with its '\0'); string needs
-// #include <string>; string + string/char joins the text and string == / != compares it.
+// #include <string>; string + string/char joins the text and string == / != compares it;
+// to_string(n) turns an int, float, char or bool into a string (needs #include <string>).
 //
 // Bonus (manual section 14):
 //   arrays    - a positive size and at most that many initial values; an array is only
@@ -214,7 +215,12 @@ static Type checkExpr(Node* n) {
             UnaryNode* u = static_cast<UnaryNode*>(n);
             Type o = checkExpr(u->operand);
             if (o == TY_ERROR) break;
-            if (u->op == "!") {
+            if (u->op == "to_string") {         // std::to_string(n): the number as text
+                if (!hasHeader("string")) err(u->line, "'to_string' is not declared: add #include <string>");
+                else if (!isNumeric(o) && o != TY_BOOL)
+                    err(u->line, std::string("invalid argument to 'to_string': ") + typeName(o) + " (needs a number)");
+                else t = TY_STRING;
+            } else if (u->op == "!") {
                 if (o != TY_BOOL) err(u->line, std::string("invalid operand to '!': ") + typeName(o) + " (needs bool)");
                 else t = TY_BOOL;
             } else {

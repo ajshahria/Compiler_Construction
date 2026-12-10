@@ -1,0 +1,8 @@
+=== Headers ===
+Header              Line  Category      Role in this compiler
+------------------------------------------------------------------------
+<iostream>          1     I/O           enables cout / endl  - std::cout / std::cin streams
+<string>            2     Containers    enables string  - text strings
+Semantic error [line 7]: invalid argument to 'to_string': string (needs a number)
+Semantic error [line 8]: type mismatch: cannot initialize int 'k' with a value of type string
+Compilation failed: 2 semantic error(s).

@@ -73,6 +73,8 @@ LETTER  [A-Za-z_]
 "char"      { TOK(KW_CHAR); }
 "string"    { TOK(KW_STRING); }
 "std::string" { TOK(KW_STRING); }
+"to_string"      { TOK(KW_TO_STRING); }
+"std::to_string" { TOK(KW_TO_STRING); }
 "if"        { TOK(KW_IF); }
 "else"      { TOK(KW_ELSE); }
 "while"     { TOK(KW_WHILE); }
