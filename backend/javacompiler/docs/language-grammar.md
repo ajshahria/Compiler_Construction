@@ -133,6 +133,7 @@ has no conflicts.
 <type>         ::= ... | "char" | "String"
 <primary>      ::= ... | CHAR_LITERAL | STRING_LITERAL
                  | SCANNER_READ "(" ")" "." "charAt" "(" INT_LITERAL ")"     (sc.next().charAt(0))
+                 | ("String.valueOf" | "Integer.toString") "(" <expr> ")"
 <case>         ::= ... | "case" CHAR_LITERAL ":" <stmt-list>
 ```
 
@@ -144,3 +145,4 @@ line. Both allow the escapes `\n \t \r \0 \\ \" \'`. `name.length()` is a lexica
 - A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal. A `switch` takes an `int` or a `char`.
 - `+` with a `String` operand gives a `String` (the other operand is converted to text).
 - `==` / `!=` on strings is an error (Java compares strings with `.equals()`, not supported). `String[]` arrays are not supported. `charAt` takes only index 0.
+- `String.valueOf(x)` takes any value and gives a `String`; `Integer.toString(n)` takes an `int` or a `char` (its code). Java defines `String.valueOf(x)` as the text `"" + x` shows, so the TAC is `t = "" + x` (after `t = c + 0` for a char given to `Integer.toString`).

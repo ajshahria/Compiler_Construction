@@ -32,7 +32,7 @@ source file
 | Operators | `i++`, `i--` | |
 | Imports | `import java.util.Scanner;`, `import java.util.*;`, `import static java.lang.Math.max;` | Only standard `java.*` and `javax.*` packages. An import must come before the class. `--headers` lists them. |
 | Input | `Scanner sc = new Scanner(System.in);` then `int n = sc.nextInt();` | Needs `import java.util.Scanner;` (or `java.util.*`). `nextInt`, `nextFloat`, `nextDouble` (read as a `float`), `nextBoolean`, and for text `next()` (one word), `nextLine()` (the rest of the line) and `next().charAt(0)` (one char). `sc.close();` is accepted and does nothing. A read must be the whole right side of `=`, and its type must match the variable. |
-| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as are `s.length()` and `String[]` arrays. `--asm` does not support strings. |
+| `char` and `String` (beyond the manual) | `char c = 'A';`, `System.out.println(c);`, `c = sc.next().charAt(0);`, `String s = "hi";`, `String t = s + " " + n;`, `switch (c) { case 'y': ... }` | A char is a small integer: `c + 1` is an `int`, a char may be stored in an `int`, and an `int` goes into a char only as a literal (`char c = 65;`). `+` with a `String` operand joins the text. `String.valueOf(x)` turns any value into a `String` (`String.valueOf(5) + "3"` is `"53"`), and `Integer.toString(n)` turns an `int` into one (a char gives its code: `Integer.toString('3')` is `"51"`). String `==` / `!=` is an error (Java compares strings with `.equals()`, which is not supported), as are `s.length()` and `String[]` arrays. `--asm` does not support strings. |
 | Java rule | `int total; total = total + 1;` | A variable must be given a value before it is used ("might not have been initialized"). |
 
 The full grammar of the core language (BNF, precedence table, dangling-else rule, lexical rules and error recovery) is in [`docs/language-grammar.md`](docs/language-grammar.md).
@@ -195,7 +195,7 @@ the `--asm` output.
 ## Tests
 
 ```sh
-make test                          # build, then run all 51 tests
+make test                          # build, then run all 54 tests
 sh tests/run_tests.sh --update     # rewrite the .expected files after an intended change
 ```
 
@@ -203,9 +203,9 @@ Each `tests/<category>/<name>.java` is paired with `<name>.expected`. Its first 
 
 | Folder | Count | Programs |
 |---|---|---|
-| `valid/` | 27 | asm_print, asm_small, asm_string_error, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_print_close, run_scanner, run_scanner_no_input, run_stress, run_strings, scanner_tac, smoke, string_tac, sum_three, switch_case |
+| `valid/` | 29 | asm_print, asm_small, asm_string_error, bare_methods, do_while, dot_ast, for_loop, imports, java_wrapper, manual_bare_sample, manual_sample, manual_tac_example, nested_scopes, opt_constant_folding, run_arrays_methods, run_division_by_zero, run_manual_bare_sample, run_print_close, run_scanner, run_scanner_no_input, run_stress, run_strings, run_to_text, scanner_tac, smoke, string_tac, sum_three, switch_case, to_text_tac |
 | `lexical/` | 6 | bad_character, bad_import, invalid_identifier, scanner_method, string_literals, unterminated_comment |
 | `syntax/` | 5 | missing_class, missing_main, missing_parenthesis, missing_semicolon, multiple_errors |
-| `semantic/` | 13 | array_method_errors, break_outside_loop, close_errors, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, string_errors, type_mismatch, undeclared, uninitialized |
+| `semantic/` | 14 | array_method_errors, break_outside_loop, close_errors, invalid_assignment, invalid_expression, non_boolean_condition, redeclaration, scanner_errors, scope_violation, string_errors, to_text_errors, type_mismatch, undeclared, uninitialized |
 
-Current result: **51 passed, 0 failed**.
+Current result: **54 passed, 0 failed**.

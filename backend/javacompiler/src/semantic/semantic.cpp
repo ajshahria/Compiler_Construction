@@ -240,6 +240,21 @@ Type checkUnary(Node* n) {
     return Type::Error;
 }
 
+/* String.valueOf(x): any value as text. Integer.toString(n): an int (a char
+ * widens to its code, as in Java), so the TAC marks a char argument. */
+Type checkToText(Node* n) {
+    Type value = checkExpr(n->children.at(0));
+    if (value == Type::Error) return Type::Error;
+    if (n->text == "Integer.toString") {
+        if (value != Type::Int && value != Type::Char) {
+            semanticError(n->line, "invalid expression: Integer.toString needs an int, got " + typeName(value));
+            return Type::Error;
+        }
+        if (value == Type::Char) n->tacName = "char";
+    }
+    return Type::String;
+}
+
 /* f(a, b): one argument of a fitting type per parameter. Returns the
  * method's return type (Type::Void for a void method). */
 Type checkCall(Node* n) {
@@ -278,6 +293,7 @@ Type checkExpr(Node* n) {
         return info ? info->type : Type::Error;
     }
     if (n->kind == "unary") return checkUnary(n);
+    if (n->kind == "to_text") return checkToText(n);
     if (n->kind == "binary") return checkBinary(n);
     if (n->kind == "index") {
         const SymbolInfo* info = useArray(n);

@@ -1,0 +1,10 @@
+exit 0
+n = 7
+c = 'A'
+t1 = "" + n
+a = t1
+t2 = c + 0
+t3 = "" + t2
+b = t3
+t4 = a + b
+print t4

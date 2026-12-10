@@ -169,7 +169,9 @@ WS      [ \t]
                               yylval.str[yyleng - 6] = '\0';
                               return SCANNER_CLOSE;
                             }
-"."{WS}*"charAt"            { return CHARAT; }        /* sc.next().charAt(0) reads a char */
+"."{WS}*"charAt"            { return CHARAT; }
+"String"{WS}*"."{WS}*"valueOf"    { yylval.str = copyText("String.valueOf");   return TO_TEXT; }   /* a value as text */
+"Integer"{WS}*"."{WS}*"toString"  { yylval.str = copyText("Integer.toString"); return TO_TEXT; }        /* sc.next().charAt(0) reads a char */
 {ID}".length"{WS}*"("{WS}*")" {
                               lexicalError("String methods are not supported (s.length() and the like)", yytext);
                               yylval.str = copyText("0");
@@ -185,7 +187,8 @@ WS      [ \t]
                               /* any other method call: reported, then passed on as a
                                * read so the parser does not add a misleading error */
                               lexicalError("unsupported method (only nextInt, nextFloat, nextDouble, "
-                                           "nextBoolean, next, nextLine and close of a Scanner are supported)", yytext);
+                                           "nextBoolean, next, nextLine and close of a Scanner, String.valueOf and "
+                                           "Integer.toString are supported)", yytext);
                               yylval.str = copyText(yytext);
                               return SCANNER_READ;
                             }

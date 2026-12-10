@@ -38,6 +38,7 @@
  *   inc / dec  variable name   [index]   (an index for a[i]++)
  *   binary     operator        left, right
  *   unary      operator        operand
+ *   to_text    String.valueOf  value     String.valueOf(x), Integer.toString(n)  (bonus)
  *   literal    value           -
  *   id         name            -
  */

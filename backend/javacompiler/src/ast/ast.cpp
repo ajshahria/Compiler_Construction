@@ -59,6 +59,7 @@ static std::string displayName(const Node* node) {
     if (k == "return")       return "Return";
     if (k == "binary")   return "BinaryOp";
     if (k == "unary")    return "UnaryOp";
+    if (k == "to_text")  return "ToText";
     if (k == "literal")  return "Literal";
     if (k == "id")       return "Identifier";
     return k;
@@ -90,7 +91,7 @@ static const char* dotColour(const std::string& label) {
         {"If", "#fce5cd"}, {"IfElse", "#fce5cd"}, {"While", "#fce5cd"}, {"For", "#fce5cd"},
         {"DoWhile", "#fce5cd"}, {"Switch", "#fce5cd"}, {"Case", "#fce5cd"}, {"Default", "#fce5cd"},
         {"Break", "#fce5cd"}, {"Continue", "#fce5cd"}, {"Return", "#fce5cd"},
-        {"BinaryOp", "#fff2cc"}, {"UnaryOp", "#fff2cc"},
+        {"BinaryOp", "#fff2cc"}, {"UnaryOp", "#fff2cc"}, {"ToText", "#fff2cc"},
         {"Literal", "#ffffff"}, {"Identifier", "#ffffff"}, {"ArrayIndex", "#ffffff"}, {"ArrayLength", "#ffffff"},
         {"Call", "#ead1dc"}, {"CallStatement", "#ead1dc"},
     };
