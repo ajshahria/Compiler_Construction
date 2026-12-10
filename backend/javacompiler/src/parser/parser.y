@@ -274,6 +274,11 @@ statement
     | WHILE '(' expression ')' statement     { $$ = makeNode("while", "", @1.first_line, $3, $5); }
     | FOR '(' for_init ';' optional_expression ';' for_update ')' statement
                                              { $$ = withSlots("for", @1.first_line, $3, $5, $7, $9); }
+    /* enhanced for over an array: for (int x : arr) body */
+    | FOR '(' type IDENT ':' IDENT ')' statement
+        { $$ = makeNode("for_each", $3, @1.first_line, makeNode("id", $4, @4.first_line),
+                        makeNode("id", $6, @6.first_line), $8);
+          std::free($4); std::free($6); }
     | DO statement WHILE '(' expression ')' ';'
                                              { $$ = makeNode("do_while", "", @1.first_line, $2, $5); }
     | SWITCH '(' expression ')' '{' switch_cases '}'

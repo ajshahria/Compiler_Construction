@@ -31,7 +31,7 @@ During the semester the compiler phases were studied separately. This project jo
 - `print e;` or `System.out.println(e);`
 - `if`, `if-else`, `while`
 - nested blocks, each with its own scope
-- bonus: `for`, `do-while`, `switch`/`case`/`default`/`break`, `x++`, `x--`
+- bonus: `for` (also the enhanced `for (int x : arr)`), `do-while`, `switch`/`case`/`default`/`break`, `x++`, `x--`
 
 **Operators:** `+ - * / %`, `< > <= >= == !=`, `&& || !`, unary `-`.
 
@@ -185,7 +185,7 @@ The tests `asm_small`, `opt_constant_folding`, `run_*` cover these options; the 
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **54 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.java` file and compares the output and exit status with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --manual`). Current result: **57 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

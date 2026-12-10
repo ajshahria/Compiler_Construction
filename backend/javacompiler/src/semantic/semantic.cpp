@@ -669,6 +669,42 @@ void checkMethod(Node* n) {
     symbols = outer;
 }
 
+/* for (int x : a) body. Only here is the length of a known, so the node is
+ * rewritten in place into the index loop it stands for, then checked as one:
+ *   for (int x.i = 0; x.i < length; x.i++) { int x = a[x.i]; body }
+ * ('.' cannot appear in a Java variable name, so x.i never clashes with the
+ * program's, and unlike '#' it is allowed in an assembly symbol).
+ * Returns false (after an error) when a is not an array. */
+bool lowerForEach(Node* n) {
+    const std::string& array = n->children.at(1)->text;
+    const SymbolInfo* info = symbols.lookup(array);
+    if (!info) {
+        reportUnknownName(array, n->line);
+        return false;
+    }
+    if (info->isFunction || info->length == 0) {
+        semanticError(n->line, "invalid statement: for (... : " + array + ") needs an array, but '" +
+                               array + "' is not an array");
+        return false;
+    }
+    int l = n->line;
+    std::string index = n->children[0]->text + ".i";
+    Node* element = makeNode("decl", n->text.c_str(), l, n->children[0],
+                             makeNode("index", array.c_str(), l, makeNode("id", index.c_str(), l)));
+    Node* body = makeNode("block", "", l, element, n->children[2]);
+    freeTree(n->children[1]);
+    n->kind = "for";
+    n->text = "";
+    n->children = {
+        makeNode("decl", "int", l, makeNode("id", index.c_str(), l), makeNode("literal", "0", l)),
+        makeNode("binary", "<", l, makeNode("id", index.c_str(), l),
+                 makeNode("literal", std::to_string(info->length).c_str(), l)),
+        makeNode("inc", index.c_str(), l),
+        body,
+    };
+    return true;
+}
+
 void checkStmt(Node* n) {
     if (!n) return;                                // a statement dropped by error recovery
     const std::string& k = n->kind;
@@ -702,6 +738,8 @@ void checkStmt(Node* n) {
     } else if (k == "while") {
         checkCondition(n->children.at(0), "while", n->line);
         checkLoopBody(n->children.at(1));
+    } else if (k == "for_each") {
+        if (lowerForEach(n)) checkStmt(n);      // now an ordinary 'for'
     } else if (k == "for") {
         // for (init; condition; update) body - the header has its own scope.
         symbols.enter(nextScopeId++);

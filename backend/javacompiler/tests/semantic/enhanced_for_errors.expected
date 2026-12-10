@@ -1,0 +1,7 @@
+exit 1
+line 5: semantic error: invalid statement: for (... : n) needs an array, but 'n' is not an array
+line 6: semantic error: undeclared variable 'missing'
+line 7: semantic error: type mismatch: cannot initialize boolean variable 'b' with an int value
+line 7: semantic error: variable 'b' might not have been initialized
+line 8: semantic error: undeclared variable 'y'
+Compilation failed: 5 semantic error(s).

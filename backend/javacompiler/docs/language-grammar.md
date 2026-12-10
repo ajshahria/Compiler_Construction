@@ -34,6 +34,7 @@ This is the context-free grammar implemented by `src/parser/parser.y`. Its core 
                  -- bonus --
                  | IDENT "++" ";" | IDENT "--" ";"
                  | "for" "(" <for-init> ";" <opt-expr> ";" <for-update> ")" <statement>
+                 | "for" "(" <type> IDENT ":" IDENT ")" <statement>     (enhanced for, over an array)
                  | "do" <statement> "while" "(" <expr> ")" ";"
                  | "switch" "(" <expr> ")" "{" <case-list> "}"
                  | "break" ";"
@@ -57,6 +58,12 @@ This is the context-free grammar implemented by `src/parser/parser.y`. Its core 
 <unary>        ::= "!" <unary> | "-" <unary> | <primary>
 <primary>      ::= INT_LITERAL | FLOAT_LITERAL | "true" | "false" | IDENT | "(" <expr> ")"
 ```
+
+The enhanced `for (int x : a) body` must name an array. Its length is known only after the
+symbol table is built, so the semantic analyzer rewrites the node into
+`for (int x.i = 0; x.i < length; x.i++) { int x = a[x.i]; body }` and checks that: `x` must
+accept the element type, and `break` / `continue` work as in any loop. A `.` cannot appear in a
+Java variable name, so the hidden index `x.i` never clashes with the program's names.
 
 The layered `<expr>` rules spell out precedence. `parser.y` writes the same language as one `expression` rule plus Bison precedence declarations, which accept exactly the same programs.
 

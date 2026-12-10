@@ -18,6 +18,8 @@
  *   if         -               condition, then [, else]
  *   while      -               condition, body
  *   for        -               init?, condition?, update?, body   (may be null)
+ *   for_each   element type    id, array id, body    for (int x : a) (bonus; the semantic
+ *                                                    analyzer turns it into an index 'for')
  *   do_while   -               body, condition
  *   switch     -               selector, cases
  *   cases      -               case / default clauses
