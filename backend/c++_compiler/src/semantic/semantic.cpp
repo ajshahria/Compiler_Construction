@@ -327,6 +327,28 @@ static void checkReturn(ReturnNode* r) {
         err(r->line, "function '" + name + "' returns " + typeName(want) + ", found " + typeName(t));
 }
 
+// for (int x : arr) body: builds the index loop described in ast.h (NULL if arr is not an array).
+static Node* lowerForEach(ForEachNode* f) {
+    Symbol* s = resolve(f->array, f->line);
+    if (!s) return NULL;
+    if (s->isFunction || s->length == 0) {
+        err(f->line, "range-based for needs an array: '" + f->array + "' is not an array");
+        return NULL;
+    }
+    int l = f->line;
+    std::string idx = f->var + "#i";            // '#' keeps it apart from the program's names
+    BlockNode* body = new BlockNode(NodeKind::Block, l);
+    body->stmts.push_back(new VarDeclNode(f->varType, f->var, new IndexNode(f->array, new IdentNode(idx, l), l), l));
+    body->stmts.push_back(f->body);
+    BlockNode* loop = new BlockNode(NodeKind::Block, l);
+    loop->stmts.push_back(new VarDeclNode(TY_INT, idx, new IntLitNode(0, l), l));
+    loop->stmts.push_back(new WhileNode(new BinaryNode("<", new IdentNode(idx, l), new IntLitNode(s->length, l), l),
+                                        body, l,
+                                        new AssignNode(idx, new BinaryNode("+", new IdentNode(idx, l),
+                                                                           new IntLitNode(1, l), l), l)));
+    return loop;
+}
+
 static void checkStmt(Node* n) {
     if (!n) return;
     switch (n->kind) {
@@ -426,6 +448,12 @@ static void checkStmt(Node* n) {
             checkStmt(w->body);
             loopDepth--;
             checkStmt(w->step);
+            break;
+        }
+        case NodeKind::ForEach: {
+            ForEachNode* f = static_cast<ForEachNode*>(n);
+            f->lowered = lowerForEach(f);
+            checkStmt(f->lowered);
             break;
         }
         case NodeKind::DoWhile: {

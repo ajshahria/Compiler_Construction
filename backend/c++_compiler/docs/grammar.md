@@ -66,6 +66,7 @@ simple_assign → ID '=' expr | ID '++' | ID '--' | '++' ID | '--' ID
 assign_stmt   → simple_assign ';'
 do_stmt       → 'do' stmt 'while' '(' expr ')' ';'
 for_stmt      → 'for' '(' for_init ';' for_cond ';' for_step ')' stmt
+              | 'for' '(' type ID ':' ID ')' stmt          (range-based, over an array)
 for_init      → ε | simple_assign | type ID '=' expr
 for_cond      → ε | expr                 (ε means true)
 for_step      → ε | simple_assign
@@ -118,6 +119,12 @@ expr          ::= ... | IDENTIFIER "[" expr "]" | IDENTIFIER "(" call_args ")"
 
 `a[i]++` is rewritten to `a[i] = a[i] + 1` in the parser, like `x++`. Functions are
 generated after `main` in the TAC (`func f:` ... `endfunc`). The grammar has no conflicts.
+
+A range-based `for (int x : arr) body` must name an array. The parser keeps it as a `ForEach`
+node; the semantic analyzer, which knows the array's length, rewrites it into an index loop
+`{ int x#i = 0; while (x#i < length) { int x = arr[x#i]; body } step x#i = x#i + 1 }` and checks
+that instead, so `x` must accept the element type and `break` / `continue` work as in any loop.
+The hidden index `x#i` (a `#` cannot appear in a program's names) shows in `--symtab` and the TAC.
 
 ## char and strings (beyond the manual)
 

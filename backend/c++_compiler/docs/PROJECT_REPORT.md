@@ -188,7 +188,7 @@ The compiler has no x86 assembly output; the C and Java compilers have `--asm`.
 
 ## 12. Testing
 
-`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **62 passed, 0 failed**.
+`make test` runs `tests/run_tests.sh`. It compiles each `tests/<category>/*.cpp` file with `--headers --tac --opt` and compares the output with `<name>.expected`. A test can pass compiler options on its first line (`// flags: --allow-no-header`); a `--run` test is compared on its program output, with its input on the second line (`// input: 6 2.5 true`). Current result: **64 passed, 0 failed**.
 
 | Category | Programs |
 |---|---|

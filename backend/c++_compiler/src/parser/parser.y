@@ -11,6 +11,7 @@
  *
  * Shorthand is rewritten into core nodes right here in the parser:
  *   x++ / ++x  ->  x = x + 1      a[i]++  ->  a[i] = a[i] + 1      for(i;c;s) b  ->  { i; while(c) b step s }
+ * for (int x : arr) b  ->  a ForEach node, lowered to an index loop by the semantic analyzer.
  * Kept minimal: no ?:, no += -= *= /=, no double/long/short/const, one variable per declaration.
  *
  * Bonus: one-dimensional arrays (int a[5]; int b[] = {1, 2}; a[i]) and functions
@@ -295,6 +296,9 @@ for_stmt
             outer->stmts.push_back(new WhileNode($5, $9, @1.first_line, $7));
             $$ = outer;
         }
+    /* range-based for over an array: for (int x : arr) body */
+    | KW_FOR '(' type IDENTIFIER ':' IDENTIFIER ')' stmt
+        { $$ = new ForEachNode($3, $4, $6, $8, @1.first_line); free($4); free($6); }
     ;
 
 for_init

@@ -239,6 +239,9 @@ public:
                 emitLabel(lEnd);
                 break;
             }
+            case NodeKind::ForEach:     // the index loop built by the semantic analyzer
+                stmt(static_cast<ForEachNode*>(n)->lowered);
+                break;
             case NodeKind::DoWhile: {
                 // L1: body; [Lc:] cond; ifFalse -> L2; goto L1; L2:
                 DoWhileNode* d = static_cast<DoWhileNode*>(n);
